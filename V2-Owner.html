@@ -1,0 +1,2324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>ABHMS v2.0 — Owner Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://unpkg.com/prop-types@15.8.1/prop-types.min.js"></script>
+<script src="https://unpkg.com/recharts@2.12.7/umd/Recharts.js"></script>
+<script src="https://unpkg.com/framer-motion@11.2.10/dist/framer-motion.js"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>
+tailwind.config = {
+  theme: {
+    extend: {
+      fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+      colors: {
+        ink: { 50:'#f8f9fa', 100:'#f1f3f5', 200:'#e9ecef', 300:'#dee2e6', 400:'#ced4da', 500:'#adb5bd', 600:'#868e96', 700:'#495057', 800:'#343a40', 900:'#212529' },
+        accent: { 50:'#eef2ff', 100:'#e0e7ff', 500:'#6366f1', 600:'#4f46e5', 700:'#4338ca' }
+      }
+    }
+  }
+}
+</script>
+<style>
+  * { font-family: 'Inter', system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+  html, body { overscroll-behavior: none; background: #fafafa; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #dee2e6; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #adb5bd; }
+  body.menu-open { overflow: hidden; }
+  @supports (padding: max(0px)) {
+    .safe-bottom { padding-bottom: max(0.5rem, env(safe-area-inset-bottom)); }
+    .safe-top { padding-top: max(0px, env(safe-area-inset-top)); }
+  }
+  @media print { .no-print { display: none !important; } }
+  .tabular { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body class="text-ink-900 antialiased">
+<div id="root"></div>
+
+<script type="text/babel" data-type="module">
+const { useState, useEffect, useCallback, useMemo, useRef, createContext, useContext, useReducer } = React;
+const { motion, AnimatePresence } = window.Motion || {};
+const { BarChart, Bar, LineChart, Line, PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, AreaChart, Area, Legend } = window.Recharts || {};
+
+// ============================================================
+// ICON
+// ============================================================
+const Icon = ({ name, size = 18, className = '', strokeWidth = 1.75 }) => {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (ref.current && window.lucide) {
+      ref.current.innerHTML = '';
+      const svg = window.lucide.createElement(window.lucide.icons[name] || window.lucide.icons.Circle);
+      svg.setAttribute('width', size);
+      svg.setAttribute('height', size);
+      svg.setAttribute('stroke-width', strokeWidth);
+      ref.current.appendChild(svg);
+    }
+  }, [name, size, strokeWidth]);
+  return <span ref={ref} className={`inline-flex items-center justify-center ${className}`} style={{width:size,height:size}} />;
+};
+
+// ============================================================
+// UTILITIES
+// ============================================================
+const peso = (n) => '₱' + Number(n||0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pesoShort = (n) => '₱' + Number(n||0).toLocaleString('en-PH', { maximumFractionDigits: 0 });
+const fmtDate = (d) => {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('en-PH', { year:'numeric', month:'short', day:'numeric' });
+};
+const fmtDateShort = (d) => {
+  if (!d) return '—';
+  return new Date(d).toLocaleDateString('en-PH', { month:'short', day:'numeric' });
+};
+const fmtDateTime = (d) => {
+  if (!d) return '—';
+  return new Date(d).toLocaleString('en-PH', { month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' });
+};
+const today = () => new Date().toISOString().split('T')[0];
+const genId = () => Math.random().toString(36).substr(2, 9);
+const daysBetween = (a, b) => Math.ceil((new Date(b) - new Date(a)) / 86400000);
+
+// ============================================================
+// MOCK DATA
+// ============================================================
+const ROOMS = [
+  { id:'r1', number:'101', type:'Standard', floor:1, price:4500, status:'Occupied', tenantId:'t1', amenities:['Bed','Desk','CR'], description:'Ground floor corner unit with window.', availableDate:null },
+  { id:'r2', number:'102', type:'Standard', floor:1, price:4500, status:'Occupied', tenantId:'t2', amenities:['Bed','Desk','CR'], description:'Ground floor near entrance.', availableDate:null },
+  { id:'r3', number:'103', type:'Deluxe', floor:1, price:6000, status:'Occupied', tenantId:'t3', amenities:['Bed','Desk','CR','Aircon'], description:'Ground floor with private T&B.', availableDate:null },
+  { id:'r4', number:'104', type:'Standard', floor:1, price:4500, status:'Available', tenantId:null, amenities:['Bed','Desk','CR'], description:'Ground floor, recently vacated.', availableDate:'2026-11-15' },
+  { id:'r5', number:'105', type:'Standard', floor:1, price:4500, status:'Occupied', tenantId:'t4', amenities:['Bed','Desk','CR'], description:'Ground floor quiet side.', availableDate:null },
+  { id:'r6', number:'201', type:'Deluxe', floor:2, price:6000, status:'Occupied', tenantId:'t5', amenities:['Bed','Desk','CR','Aircon'], description:'Second floor spacious.', availableDate:null },
+  { id:'r7', number:'202', type:'Standard', floor:2, price:4500, status:'Occupied', tenantId:'t6', amenities:['Bed','Desk','CR'], description:'Second floor with balcony.', availableDate:null },
+  { id:'r8', number:'203', type:'Standard', floor:2, price:4500, status:'Maintenance', tenantId:null, amenities:['Bed','Desk','CR'], description:'Under plumbing repair.', availableDate:'2026-12-05' },
+  { id:'r9', number:'204', type:'Deluxe', floor:2, price:6000, status:'Occupied', tenantId:'t7', amenities:['Bed','Desk','CR','Aircon'], description:'Second floor corner.', availableDate:null },
+  { id:'r10', number:'205', type:'Standard', floor:2, price:4500, status:'Reserved', tenantId:null, amenities:['Bed','Desk','CR'], description:'Reserved for approved applicant.', availableDate:null },
+  { id:'r11', number:'301', type:'Premium', floor:3, price:7500, status:'Occupied', tenantId:'t8', amenities:['Bed','Desk','CR','Aircon','Fan'], description:'Third floor panoramic.', availableDate:null },
+  { id:'r12', number:'302', type:'Premium', floor:3, price:7500, status:'Occupied', tenantId:'t9', amenities:['Bed','Desk','CR','Aircon','Fan'], description:'Third floor studio type.', availableDate:null },
+  { id:'r13', number:'303', type:'Standard', floor:3, price:4500, status:'Available', tenantId:null, amenities:['Bed','Desk','CR'], description:'Third floor recently vacated.', availableDate:'2026-11-20' },
+  { id:'r14', number:'304', type:'Deluxe', floor:3, price:6000, status:'Occupied', tenantId:'t10', amenities:['Bed','Desk','CR','Aircon'], description:'Third floor near stairs.', availableDate:null },
+  { id:'r15', number:'305', type:'Standard', floor:3, price:4500, status:'Occupied', tenantId:'t11', amenities:['Bed','Desk','CR'], description:'Third floor end unit.', availableDate:null },
+];
+
+const TENANTS = [
+  { id:'t1', name:'Maria Santos', phone:'09171234567', email:'maria.santos@mail.com', emergency:'Jose Santos - 09181112222', roomId:'r1', moveIn:'2025-06-01', status:'Active', deposit:4500 },
+  { id:'t2', name:'Juan dela Cruz', phone:'09182345678', email:'juan.dc@mail.com', emergency:'Ana dela Cruz - 09192223333', roomId:'r2', moveIn:'2025-07-15', status:'Active', deposit:4500 },
+  { id:'t3', name:'Rosa Garcia', phone:'09193456789', email:'rosa.g@mail.com', emergency:'Pedro Garcia - 09203334444', roomId:'r3', moveIn:'2025-03-10', status:'Active', deposit:6000 },
+  { id:'t4', name:'Carlos Reyes', phone:'09204567890', email:'carlos.r@mail.com', emergency:'Linda Reyes - 09214445555', roomId:'r5', moveIn:'2025-09-01', status:'Active', deposit:4500 },
+  { id:'t5', name:'Ana Mendoza', phone:'09215678901', email:'ana.m@mail.com', emergency:'Roberto Mendoza - 09225556666', roomId:'r6', moveIn:'2025-01-20', status:'Active', deposit:6000 },
+  { id:'t6', name:'Miguel Torres', phone:'09226789012', email:'miguel.t@mail.com', emergency:'Carmen Torres - 09236667777', roomId:'r7', moveIn:'2025-08-05', status:'Active', deposit:4500 },
+  { id:'t7', name:'Elena Villanueva', phone:'09237890123', email:'elena.v@mail.com', emergency:'Marco Villanueva - 09247778888', roomId:'r9', moveIn:'2025-04-12', status:'Active', deposit:6000 },
+  { id:'t8', name:'Roberto Cruz', phone:'09248901234', email:'roberto.c@mail.com', emergency:'Teresa Cruz - 09258889999', roomId:'r11', moveIn:'2024-11-01', status:'Active', deposit:7500 },
+  { id:'t9', name:'Patricia Lim', phone:'09259012345', email:'patricia.l@mail.com', emergency:'David Lim - 09269990000', roomId:'r12', moveIn:'2025-02-14', status:'Active', deposit:7500 },
+  { id:'t10', name:'Antonio Ramos', phone:'09260123456', email:'antonio.r@mail.com', emergency:'Grace Ramos - 09270001111', roomId:'r14', moveIn:'2025-05-20', status:'Active', deposit:6000 },
+  { id:'t11', name:'Sofia Aquino', phone:'09271234567', email:'sofia.a@mail.com', emergency:'Manuel Aquino - 09281112233', roomId:'r15', moveIn:'2025-10-01', status:'Active', deposit:4500 },
+];
+
+const APPLICATIONS = [
+  { id:'a1', name:'Diego Fernandez', phone:'09282345678', email:'diego.f@mail.com', requestedType:'Standard', requestedRoom:'r4', applied:'2026-11-22', moveIn:'2026-12-01', status:'Under Review', notes:'Employed at BPO, clean record.' },
+  { id:'a2', name:'Isabella Reyes', phone:'09293456789', email:'isabella.r@mail.com', requestedType:'Deluxe', requestedRoom:null, applied:'2026-11-24', moveIn:'2026-12-15', status:'Submitted', notes:'' },
+  { id:'a3', name:'Marco Villanueva', phone:'09304567890', email:'marco.v@mail.com', requestedType:'Standard', requestedRoom:'r13', applied:'2026-11-18', moveIn:'2026-12-01', status:'Approved', notes:'Moving in December 1.' },
+  { id:'a4', name:'Julia Cruz', phone:'09315678901', email:'julia.c@mail.com', requestedType:'Premium', requestedRoom:null, applied:'2026-11-10', moveIn:'2026-11-20', status:'Rejected', notes:'No valid ID submitted.' },
+  { id:'a5', name:'Andres Mendoza', phone:'09326789012', email:'andres.m@mail.com', requestedType:'Standard', requestedRoom:null, applied:'2026-11-05', moveIn:'2026-11-15', status:'Withdrawn', notes:'Withdrew application.' },
+];
+
+const RESERVATIONS = [
+  { id:'rs1', applicantId:'a3', applicantName:'Marco Villanueva', roomId:'r10', reserved:'2026-11-20', moveIn:'2026-12-01', expires:'2026-12-05', status:'Confirmed', depositPaid:2000 },
+  { id:'rs2', applicantId:null, applicantName:'Luisa Tan', roomId:'r4', reserved:'2026-11-18', moveIn:'2026-12-01', expires:'2026-11-28', status:'Pending', depositPaid:0 },
+  { id:'rs3', applicantId:null, applicantName:'Ramon Salazar', roomId:null, reserved:'2026-11-15', moveIn:'2026-11-25', expires:'2026-11-22', status:'Expired', depositPaid:0 },
+];
+
+const AGREEMENTS = [
+  { id:'ag1', contractNo:'AGR-2025-001', tenantId:'t1', roomId:'r1', start:'2025-06-01', end:'2026-05-31', rent:4500, deposit:4500, advance:4500, status:'Active' },
+  { id:'ag2', contractNo:'AGR-2025-002', tenantId:'t2', roomId:'r2', start:'2025-07-15', end:'2026-07-14', rent:4500, deposit:4500, advance:4500, status:'Active' },
+  { id:'ag3', contractNo:'AGR-2025-003', tenantId:'t3', roomId:'r3', start:'2025-03-10', end:'2026-03-09', rent:6000, deposit:6000, advance:6000, status:'Active' },
+  { id:'ag4', contractNo:'AGR-2025-004', tenantId:'t5', roomId:'r6', start:'2025-01-20', end:'2026-01-19', rent:6000, deposit:6000, advance:6000, status:'Expiring' },
+  { id:'ag5', contractNo:'AGR-2024-011', tenantId:'t8', roomId:'r11', start:'2024-11-01', end:'2025-10-31', rent:7500, deposit:7500, advance:7500, status:'Expiring' },
+  { id:'ag6', contractNo:'AGR-2025-008', tenantId:'t11', roomId:'r15', start:'2025-10-01', end:'2026-09-30', rent:4500, deposit:4500, advance:4500, status:'Active' },
+];
+
+const PAYMENTS = [
+  { id:'p1', tenantId:'t1', roomId:'r1', period:'2026-11', amount:4500, paid:4500, date:'2026-11-05', method:'Cash', refNo:'OR-20261105-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p2', tenantId:'t2', roomId:'r2', period:'2026-11', amount:4500, paid:4500, date:'2026-11-03', method:'Cash', refNo:'OR-20261103-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p3', tenantId:'t3', roomId:'r3', period:'2026-11', amount:6000, paid:3000, date:'2026-11-08', method:'QR Payment', refNo:'QR-20261108-001', status:'Pending', recordedBy:'System' },
+  { id:'p4', tenantId:'t5', roomId:'r6', period:'2026-11', amount:6000, paid:6000, date:'2026-11-01', method:'GCash', refNo:'GC-20261101-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p5', tenantId:'t6', roomId:'r7', period:'2026-11', amount:4500, paid:4500, date:'2026-10-28', method:'Cash', refNo:'OR-20261028-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p6', tenantId:'t7', roomId:'r9', period:'2026-11', amount:6000, paid:6000, date:'2026-11-10', method:'Bank Transfer', refNo:'BT-20261110-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p7', tenantId:'t8', roomId:'r11', period:'2026-11', amount:7500, paid:7500, date:'2026-11-02', method:'Cash', refNo:'OR-20261102-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p8', tenantId:'t9', roomId:'r12', period:'2026-11', amount:7500, paid:7500, date:'2026-11-12', method:'QR Payment', refNo:'QR-20261112-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p9', tenantId:'t10', roomId:'r14', period:'2026-11', amount:6000, paid:0, date:null, method:null, refNo:null, status:'Pending', recordedBy:null },
+  { id:'p10', tenantId:'t11', roomId:'r15', period:'2026-11', amount:4500, paid:4500, date:'2026-11-04', method:'Cash', refNo:'OR-20261104-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p11', tenantId:'t4', roomId:'r5', period:'2026-11', amount:4500, paid:4500, date:'2026-11-07', method:'Cash', refNo:'OR-20261107-001', status:'Confirmed', recordedBy:'Owner' },
+  { id:'p12', tenantId:'t1', roomId:'r1', period:'2026-10', amount:4500, paid:4500, date:'2026-10-05', method:'Cash', refNo:'OR-20261005-001', status:'Confirmed', recordedBy:'Owner' },
+];
+
+const UTILITIES = [
+  { id:'u1', type:'Water', roomId:'r1', tenantId:'t1', period:'2026-11', prev:145, curr:162, consumption:17, rate:35, total:595, status:'Unpaid' },
+  { id:'u2', type:'Electricity', roomId:'r1', tenantId:'t1', period:'2026-11', prev:2340, curr:2485, consumption:145, rate:13.5, total:1957.50, status:'Unpaid' },
+  { id:'u3', type:'Water', roomId:'r2', tenantId:'t2', period:'2026-11', prev:210, curr:235, consumption:25, rate:35, total:875, status:'Paid' },
+  { id:'u4', type:'Electricity', roomId:'r2', tenantId:'t2', period:'2026-11', prev:3100, curr:3320, consumption:220, rate:13.5, total:2970, status:'Paid' },
+  { id:'u5', type:'Water', roomId:'r3', tenantId:'t3', period:'2026-11', prev:88, curr:102, consumption:14, rate:35, total:490, status:'Paid' },
+  { id:'u6', type:'Electricity', roomId:'r3', tenantId:'t3', period:'2026-11', prev:1800, curr:1920, consumption:120, rate:13.5, total:1620, status:'Unpaid' },
+  { id:'u7', type:'Water', roomId:'r6', tenantId:'t5', period:'2026-11', prev:300, curr:322, consumption:22, rate:35, total:770, status:'Unpaid' },
+  { id:'u8', type:'Electricity', roomId:'r6', tenantId:'t5', period:'2026-11', prev:4100, curr:4380, consumption:280, rate:13.5, total:3780, status:'Unpaid' },
+];
+
+const EXPENSES = [
+  { id:'e1', date:'2026-11-15', category:'Maintenance', description:'Plumbing repair Room 203', amount:3500, method:'Cash', refNo:'EXP-001' },
+  { id:'e2', date:'2026-11-10', category:'Electricity', description:'Common area electricity - November', amount:2800, method:'Cash', refNo:'EXP-002' },
+  { id:'e3', date:'2026-11-08', category:'Water', description:'Main water bill - November', amount:1500, method:'Cash', refNo:'EXP-003' },
+  { id:'e4', date:'2026-11-05', category:'Cleaning', description:'Monthly cleaning service', amount:4000, method:'Cash', refNo:'EXP-004' },
+  { id:'e5', date:'2026-11-01', category:'Supplies', description:'Cleaning supplies', amount:1200, method:'Cash', refNo:'EXP-005' },
+  { id:'e6', date:'2026-10-20', category:'Maintenance', description:'Aircon cleaning (3 units)', amount:4500, method:'Cash', refNo:'EXP-006' },
+  { id:'e7', date:'2026-10-15', category:'Internet', description:'Internet bill - October', amount:2500, method:'Bank Transfer', refNo:'EXP-007' },
+  { id:'e8', date:'2026-10-01', category:'Cleaning', description:'Monthly cleaning service', amount:4000, method:'Cash', refNo:'EXP-008' },
+];
+
+const MAINTENANCE = [
+  { id:'m1', requestNo:'MR-001', roomId:'r8', tenantId:null, problem:'Leaking pipe in bathroom', reported:'2026-11-10', priority:'High', assigned:'Mang Tony', status:'In Progress', estimated:3500, actual:null, notes:[] },
+  { id:'m2', requestNo:'MR-002', roomId:'r6', tenantId:'t5', problem:'Aircon not cooling properly', reported:'2026-11-12', priority:'Medium', assigned:'Tech Ben', status:'Pending', estimated:2500, actual:null, notes:[] },
+  { id:'m3', requestNo:'MR-003', roomId:'r11', tenantId:'t8', problem:'Flickering lights in bedroom', reported:'2026-11-14', priority:'Low', assigned:'Mang Tony', status:'Reported', estimated:500, actual:null, notes:[] },
+  { id:'m4', requestNo:'MR-004', roomId:'r3', tenantId:'t3', problem:'Door lock malfunction', reported:'2026-11-05', priority:'Urgent', assigned:'Mang Tony', status:'Completed', estimated:1500, actual:1200, notes:['Replaced lock mechanism'] },
+  { id:'m5', requestNo:'MR-005', roomId:'r12', tenantId:'t9', problem:'Water heater not working', reported:'2026-11-18', priority:'High', assigned:'Tech Ben', status:'Pending', estimated:4000, actual:null, notes:[] },
+];
+
+const DOCUMENTS = [
+  { id:'d1', name:'Agreement - Maria Santos', category:'Rental Agreements', tenantId:'t1', roomId:'r1', date:'2025-06-01', size:'245 KB' },
+  { id:'d2', name:'Agreement - Juan dela Cruz', category:'Rental Agreements', tenantId:'t2', roomId:'r2', date:'2025-07-15', size:'238 KB' },
+  { id:'d3', name:'Valid ID - Maria Santos', category:'Tenant Identification', tenantId:'t1', roomId:'r1', date:'2025-06-01', size:'1.2 MB' },
+  { id:'d4', name:'Receipt - Nov 2026 - Room 101', category:'Payment Receipts', tenantId:'t1', roomId:'r1', date:'2026-11-05', size:'89 KB' },
+  { id:'d5', name:'Utility Statement - Room 102', category:'Utility Statements', tenantId:'t2', roomId:'r2', date:'2026-11-01', size:'156 KB' },
+  { id:'d6', name:'Maintenance Report - Room 302', category:'Maintenance Documents', tenantId:'t9', roomId:'r12', date:'2026-11-18', size:'320 KB' },
+];
+
+const ANNOUNCEMENTS = [
+  { id:'an1', title:'Water Interruption on Nov 30', message:'There will be a scheduled water interruption on November 30, 8AM-5PM for tank cleaning. Please store sufficient water.', date:'2026-11-25', audience:'All Tenants', status:'Published' },
+  { id:'an2', title:'Holiday Collection Schedule', message:'Due to the holiday, the December 5 collection will be moved to December 6, 9AM-12NN.', date:'2026-11-20', audience:'All Tenants', status:'Published' },
+  { id:'an3', title:'New Trash Collection Policy', message:'Starting December 1, garbage must be placed outside your door by 7AM. Late disposal will incur a ₱50 fee.', date:'2026-11-18', audience:'All Tenants', status:'Draft' },
+];
+
+const NOTIFICATIONS = [
+  { id:'n1', type:'overdue', title:'Overdue Rent', message:'Antonio Ramos (Room 304) - November rent unpaid', date:'2026-11-28', read:false, link:'payments' },
+  { id:'n2', type:'pending', title:'Pending Payment Verification', message:'Rosa Garcia submitted QR payment of ₱3,000 for review', date:'2026-11-28', read:false, link:'payments' },
+  { id:'n3', type:'application', title:'New Application', message:'Isabella Reyes applied for a Deluxe room', date:'2026-11-24', read:false, link:'applications' },
+  { id:'n4', type:'reservation', title:'Expiring Reservation', message:'Luisa Tan reservation expires Nov 28', date:'2026-11-27', read:false, link:'reservations' },
+  { id:'n5', type:'contract', title:'Contract Expiring', message:'Roberto Cruz (Room 301) contract expires soon', date:'2026-11-25', read:true, link:'agreements' },
+  { id:'n6', type:'maintenance', title:'Urgent Maintenance', message:'Water heater not working in Room 302', date:'2026-11-18', read:true, link:'maintenance' },
+  { id:'n7', type:'utility', title:'Unpaid Utilities', message:'5 utility bills pending collection', date:'2026-11-20', read:false, link:'utilities' },
+  { id:'n8', type:'payment', title:'Payment Received', message:'Sofia Aquino paid November rent - ₱4,500', date:'2026-11-04', read:true, link:'payments' },
+];
+
+const SETTINGS = {
+  businessName: 'Mabini Boarding House',
+  businessAddress: '123 Mabini Street, Brgy. San Antonio, Quezon City',
+  contactPhone: '0917-000-1234',
+  contactEmail: 'admin@mabinibh.com',
+  dueDate: 5,
+  gracePeriod: 5,
+  lateFeeEnabled: true,
+  lateFeeAmount: 200,
+  waterRate: 35,
+  electricityRate: 13.5,
+  qrInstructions: 'Scan the QR code at the office or send to GCash 0917-000-1234 (Mabini BH). Include room number in reference.',
+  ownerName: 'Admin Owner',
+};
+
+// ============================================================
+// STATE
+// ============================================================
+const AppContext = createContext();
+const loadState = () => { try { const s = localStorage.getItem('abhms_v2'); if (s) return JSON.parse(s); } catch(e){} return null; };
+const initial = loadState() || {
+  rooms: ROOMS, tenants: TENANTS, applications: APPLICATIONS, reservations: RESERVATIONS,
+  agreements: AGREEMENTS, payments: PAYMENTS, utilities: UTILITIES, expenses: EXPENSES,
+  maintenance: MAINTENANCE, documents: DOCUMENTS, announcements: ANNOUNCEMENTS,
+  notifications: NOTIFICATIONS, settings: SETTINGS,
+};
+
+function reducer(state, action) {
+  const update = (key, fn) => ({ ...state, [key]: fn(state[key]) });
+  switch(action.type) {
+    case 'ADD_ROOM': return update('rooms', r => [...r, { ...action.payload, id:'r'+genId() }]);
+    case 'UPDATE_ROOM': return update('rooms', r => r.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'ADD_TENANT': return update('tenants', t => [...t, { ...action.payload, id:'t'+genId() }]);
+    case 'UPDATE_TENANT': return update('tenants', t => t.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'UPDATE_APPLICATION': return update('applications', a => a.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'UPDATE_RESERVATION': return update('reservations', r => r.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'ADD_AGREEMENT': return update('agreements', a => [...a, { ...action.payload, id:'ag'+genId() }]);
+    case 'ADD_PAYMENT': return update('payments', p => [...p, { ...action.payload, id:'p'+genId() }]);
+    case 'UPDATE_PAYMENT': return update('payments', p => p.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'ADD_UTILITY': return update('utilities', u => [...u, { ...action.payload, id:'u'+genId() }]);
+    case 'UPDATE_UTILITY': return update('utilities', u => u.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'ADD_EXPENSE': return update('expenses', e => [...e, { ...action.payload, id:'e'+genId() }]);
+    case 'DELETE_EXPENSE': return update('expenses', e => e.filter(x => x.id !== action.payload));
+    case 'ADD_MAINTENANCE': return update('maintenance', m => [...m, { ...action.payload, id:'m'+genId() }]);
+    case 'UPDATE_MAINTENANCE': return update('maintenance', m => m.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'ADD_DOCUMENT': return update('documents', d => [...d, { ...action.payload, id:'d'+genId() }]);
+    case 'DELETE_DOCUMENT': return update('documents', d => d.filter(x => x.id !== action.payload));
+    case 'ADD_ANNOUNCEMENT': return update('announcements', a => [...a, { ...action.payload, id:'an'+genId() }]);
+    case 'UPDATE_ANNOUNCEMENT': return update('announcements', a => a.map(x => x.id===action.payload.id ? {...x, ...action.payload} : x));
+    case 'DELETE_ANNOUNCEMENT': return update('announcements', a => a.filter(x => x.id !== action.payload));
+    case 'MARK_NOTIF_READ': return update('notifications', n => n.map(x => x.id===action.payload ? {...x, read:true} : x));
+    case 'MARK_ALL_NOTIF': return update('notifications', n => n.map(x => ({...x, read:true})));
+    case 'UPDATE_SETTINGS': return { ...state, settings: { ...state.settings, ...action.payload } };
+    case 'RESET': return initial;
+    default: return state;
+  }
+}
+
+// ============================================================
+// TOAST
+// ============================================================
+const ToastCtx = createContext();
+const ToastProvider = ({ children }) => {
+  const [toasts, setToasts] = useState([]);
+  const add = useCallback((msg, type='success') => {
+    const id = genId();
+    setToasts(t => [...t, { id, msg, type }]);
+    setTimeout(() => setToasts(t => t.filter(x => x.id !== id)), 3200);
+  }, []);
+  return (
+    <ToastCtx.Provider value={add}>
+      {children}
+      <div className="fixed bottom-20 lg:bottom-4 right-4 left-4 sm:left-auto z-[100] flex flex-col gap-2 pointer-events-none">
+        <AnimatePresence>
+          {toasts.map(t => (
+            <motion.div key={t.id} initial={{opacity:0,y:10}} animate={{opacity:1,y:0}} exit={{opacity:0}}
+              className={`pointer-events-auto px-4 py-2.5 border text-sm flex items-center gap-2 bg-white shadow-sm ${t.type==='error' ? 'border-red-200 text-red-800' : 'border-ink-200 text-ink-800'}`}>
+              <Icon name={t.type==='error' ? 'AlertCircle' : 'Check'} size={15} />
+              <span className="flex-1">{t.msg}</span>
+            </motion.div>
+          ))}
+        </AnimatePresence>
+      </div>
+    </ToastCtx.Provider>
+  );
+};
+const useToast = () => useContext(ToastCtx);
+
+// ============================================================
+// PRIMITIVES
+// ============================================================
+const Badge = ({ children, tone='default' }) => {
+  const tones = {
+    default: 'bg-ink-100 text-ink-700',
+    success: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+    warning: 'bg-amber-50 text-amber-700 border border-amber-200',
+    danger: 'bg-red-50 text-red-700 border border-red-200',
+    info: 'bg-accent-50 text-accent-700 border border-accent-100',
+    muted: 'bg-ink-50 text-ink-600 border border-ink-200',
+  };
+  return <span className={`inline-flex items-center px-2 py-0.5 text-xs font-medium ${tones[tone]}`}>{children}</span>;
+};
+
+const Button = ({ children, variant='primary', size='md', className='', ...props }) => {
+  const variants = {
+    primary: 'bg-ink-900 text-white hover:bg-ink-800',
+    secondary: 'bg-white text-ink-700 border border-ink-300 hover:bg-ink-50',
+    danger: 'bg-white text-red-700 border border-red-200 hover:bg-red-50',
+    ghost: 'text-ink-600 hover:bg-ink-100',
+    accent: 'bg-accent-600 text-white hover:bg-accent-700',
+  };
+  const sizes = { sm:'px-2.5 py-1 text-xs', md:'px-3 py-1.5 text-sm', lg:'px-4 py-2 text-sm' };
+  return <button className={`inline-flex items-center justify-center gap-1.5 font-medium rounded transition-colors disabled:opacity-50 active:scale-[0.98] ${variants[variant]} ${sizes[size]} ${className}`} {...props}>{children}</button>;
+};
+
+const Input = ({ label, error, className='', ...props }) => (
+  <div className={className}>
+    {label && <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>}
+    <input className={`w-full px-2.5 py-1.5 text-sm border bg-white rounded focus:outline-none focus:border-ink-900 focus:ring-1 focus:ring-ink-900 transition-colors ${error ? 'border-red-300' : 'border-ink-300'}`} {...props} />
+    {error && <p className="mt-0.5 text-xs text-red-600">{error}</p>}
+  </div>
+);
+
+const Select = ({ label, options, className='', ...props }) => (
+  <div className={className}>
+    {label && <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>}
+    <select className="w-full px-2.5 py-1.5 text-sm border border-ink-300 bg-white rounded focus:outline-none focus:border-ink-900" {...props}>
+      {options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select>
+  </div>
+);
+
+const Textarea = ({ label, className='', ...props }) => (
+  <div className={className}>
+    {label && <label className="block text-xs font-medium text-ink-700 mb-1">{label}</label>}
+    <textarea className="w-full px-2.5 py-1.5 text-sm border border-ink-300 bg-white rounded focus:outline-none focus:border-ink-900 resize-none" rows={3} {...props} />
+  </div>
+);
+
+const Card = ({ children, className='', onClick }) => (
+  <div onClick={onClick} className={`bg-white border border-ink-200 rounded ${onClick ? 'cursor-pointer hover:border-ink-300' : ''} ${className}`}>{children}</div>
+);
+
+const Modal = ({ open, onClose, title, children, size='md', footer }) => {
+  if (!open) return null;
+  const sizes = { sm:'max-w-md', md:'max-w-lg', lg:'max-w-2xl', xl:'max-w-4xl' };
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-ink-900/40" onClick={onClose}>
+      <motion.div initial={{opacity:0,y:20}} animate={{opacity:1,y:0}} onClick={e => e.stopPropagation()}
+        className={`bg-white w-full ${sizes[size]} max-h-[92vh] sm:max-h-[90vh] overflow-hidden flex flex-col sm:rounded shadow-lg`}>
+        <div className="flex items-center justify-between px-5 py-3 border-b border-ink-200 sticky top-0 bg-white z-10">
+          <h2 className="text-sm font-semibold text-ink-900">{title}</h2>
+          <button onClick={onClose} className="p-1.5 -mr-1.5 hover:bg-ink-100 rounded min-w-[36px] min-h-[36px] flex items-center justify-center"><Icon name="X" size={16} /></button>
+        </div>
+        <div className="overflow-y-auto flex-1 px-5 py-4">{children}</div>
+        {footer && <div className="px-5 py-3 border-t border-ink-200 flex justify-end gap-2 bg-ink-50">{footer}</div>}
+      </motion.div>
+    </div>
+  );
+};
+
+const EmptyState = ({ icon='Inbox', title, message, action }) => (
+  <div className="flex flex-col items-center justify-center py-12 text-center px-4">
+    <div className="w-12 h-12 rounded bg-ink-100 flex items-center justify-center mb-3">
+      <Icon name={icon} size={22} className="text-ink-500" />
+    </div>
+    <h3 className="text-sm font-medium text-ink-900 mb-1">{title}</h3>
+    <p className="text-xs text-ink-500 mb-3 max-w-sm">{message}</p>
+    {action}
+  </div>
+);
+
+const PageHeader = ({ title, description, actions }) => (
+  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+    <div>
+      <h1 className="text-lg font-semibold text-ink-900">{title}</h1>
+      {description && <p className="text-xs text-ink-500 mt-0.5">{description}</p>}
+    </div>
+    {actions && <div className="flex gap-2 flex-wrap">{actions}</div>}
+  </div>
+);
+
+const SearchInput = ({ value, onChange, placeholder='Search...' }) => (
+  <div className="relative flex-1 min-w-0">
+    <Icon name="Search" size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-ink-400" />
+    <input type="text" value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder}
+      className="w-full pl-8 pr-3 py-1.5 text-sm border border-ink-300 bg-white rounded focus:outline-none focus:border-ink-900" />
+  </div>
+);
+
+const Tabs = ({ tabs, active, onChange }) => (
+  <div className="flex gap-0 border-b border-ink-200 mb-4 overflow-x-auto">
+    {tabs.map(t => (
+      <button key={t.id} onClick={() => onChange(t.id)}
+        className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${active===t.id ? 'border-ink-900 text-ink-900' : 'border-transparent text-ink-500 hover:text-ink-700'}`}>
+        {t.label}{t.count !== undefined && <span className="ml-1.5 text-ink-400">({t.count})</span>}
+      </button>
+    ))}
+  </div>
+);
+
+// ============================================================
+// LAYOUT
+// ============================================================
+const NAV = [
+  { section:'OVERVIEW', items:[{ id:'dashboard', label:'Dashboard', icon:'LayoutDashboard' }] },
+  { section:'PROPERTY', items:[
+    { id:'rooms', label:'Rooms', icon:'DoorOpen' },
+    { id:'applications', label:'Applications', icon:'UserPlus' },
+    { id:'reservations', label:'Reservations', icon:'CalendarCheck' },
+    { id:'tenants', label:'Tenants', icon:'Users' },
+    { id:'agreements', label:'Rental Agreements', icon:'FileText' },
+  ]},
+  { section:'FINANCIAL', items:[
+    { id:'payments', label:'Rent & Payments', icon:'CreditCard' },
+    { id:'collection', label:'Cash Collection', icon:'Wallet' },
+    { id:'utilities', label:'Utility Billing', icon:'Zap' },
+    { id:'expenses', label:'Expenses', icon:'Receipt' },
+    { id:'reports', label:'Financial Reports', icon:'BarChart3' },
+  ]},
+  { section:'OPERATIONS', items:[
+    { id:'maintenance', label:'Maintenance', icon:'Wrench' },
+    { id:'documents', label:'Documents', icon:'FolderOpen' },
+    { id:'announcements', label:'Announcements', icon:'Megaphone' },
+  ]},
+  { section:'SYSTEM', items:[
+    { id:'notifications', label:'Notifications', icon:'Bell' },
+    { id:'settings', label:'Settings', icon:'Settings' },
+  ]},
+];
+
+const Sidebar = ({ page, onNav, collapsed, onToggle }) => (
+  <aside className={`no-print fixed left-0 top-0 h-full bg-white border-r border-ink-200 z-40 transition-all ${collapsed ? 'w-14' : 'w-56'} hidden lg:block`}>
+    <div className="flex items-center h-14 px-3 border-b border-ink-200">
+      <div className="w-7 h-7 bg-ink-900 flex items-center justify-center flex-shrink-0">
+        <Icon name="Building2" size={14} className="text-white" />
+      </div>
+      {!collapsed && <div className="ml-2.5 min-w-0"><div className="text-xs font-semibold text-ink-900 truncate">ABHMS</div><div className="text-[10px] text-ink-500 truncate">Owner Dashboard</div></div>}
+    </div>
+    <nav className="p-2 space-y-3 overflow-y-auto h-[calc(100vh-56px)]">
+      {NAV.map(sec => (
+        <div key={sec.section}>
+          {!collapsed && <div className="px-2 mb-1 text-[10px] font-semibold text-ink-400 tracking-wider">{sec.section}</div>}
+          <div className="space-y-0.5">
+            {sec.items.map(it => (
+              <button key={it.id} onClick={() => onNav(it.id)}
+                className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded text-xs font-medium transition-colors ${page===it.id ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-ink-100'}`}>
+                <Icon name={it.icon} size={14} />
+                {!collapsed && <span className="truncate">{it.label}</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+    </nav>
+    <button onClick={onToggle} className="absolute -right-2.5 top-16 w-5 h-5 bg-white border border-ink-200 rounded-full flex items-center justify-center hover:bg-ink-50">
+      <Icon name={collapsed ? 'ChevronRight' : 'ChevronLeft'} size={10} />
+    </button>
+  </aside>
+);
+
+const MobileDrawer = ({ open, onClose, page, onNav }) => {
+  useEffect(() => { document.body.classList.toggle('menu-open', open); return () => document.body.classList.remove('menu-open'); }, [open]);
+  return (
+    <AnimatePresence>
+      {open && (
+        <>
+          <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="fixed inset-0 z-[55] bg-ink-900/50 lg:hidden" onClick={onClose} />
+          <motion.div initial={{x:-280}} animate={{x:0}} exit={{x:-280}} transition={{type:'tween',duration:0.2}}
+            className="fixed left-0 top-0 bottom-0 w-64 bg-white z-[60] lg:hidden flex flex-col">
+            <div className="flex items-center justify-between h-14 px-3 border-b border-ink-200">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 bg-ink-900 flex items-center justify-center"><Icon name="Building2" size={14} className="text-white" /></div>
+                <div><div className="text-xs font-semibold">ABHMS</div><div className="text-[10px] text-ink-500">Owner Dashboard</div></div>
+              </div>
+              <button onClick={onClose} className="p-1.5 hover:bg-ink-100 rounded min-w-[36px] min-h-[36px] flex items-center justify-center"><Icon name="X" size={16} /></button>
+            </div>
+            <nav className="flex-1 overflow-y-auto p-2 space-y-3">
+              {NAV.map(sec => (
+                <div key={sec.section}>
+                  <div className="px-2 mb-1 text-[10px] font-semibold text-ink-400 tracking-wider">{sec.section}</div>
+                  <div className="space-y-0.5">
+                    {sec.items.map(it => (
+                      <button key={it.id} onClick={() => { onNav(it.id); onClose(); }}
+                        className={`w-full flex items-center gap-2.5 px-2 py-2 rounded text-sm font-medium min-h-[40px] ${page===it.id ? 'bg-ink-900 text-white' : 'text-ink-700 hover:bg-ink-100'}`}>
+                        <Icon name={it.icon} size={15} />
+                        <span>{it.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </nav>
+          </motion.div>
+        </>
+      )}
+    </AnimatePresence>
+  );
+};
+
+const TopBar = ({ title, onNav, setDrawerOpen }) => {
+  const { state, dispatch } = useContext(AppContext);
+  const [showNotif, setShowNotif] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
+  const unread = state.notifications.filter(n => !n.read).length;
+  return (
+    <header className="no-print sticky top-0 z-30 bg-white border-b border-ink-200 safe-top">
+      <div className="flex items-center justify-between h-14 px-3 sm:px-5">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <button onClick={() => setDrawerOpen(true)} className="lg:hidden p-1.5 hover:bg-ink-100 rounded min-w-[36px] min-h-[36px] flex items-center justify-center"><Icon name="Menu" size={18} /></button>
+          <h1 className="text-sm font-semibold text-ink-900 truncate">{title}</h1>
+        </div>
+        <div className="flex items-center gap-1">
+          <div className="relative">
+            <button onClick={() => { setShowNotif(!showNotif); setShowProfile(false); }} className="relative p-1.5 hover:bg-ink-100 rounded min-w-[36px] min-h-[36px] flex items-center justify-center">
+              <Icon name="Bell" size={16} className="text-ink-600" />
+              {unread > 0 && <span className="absolute top-1 right-1 w-4 h-4 bg-red-600 text-white text-[9px] font-bold rounded-full flex items-center justify-center">{unread}</span>}
+            </button>
+            {showNotif && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowNotif(false)} />
+                <div className="absolute top-full mt-1 right-0 w-80 max-w-[calc(100vw-2rem)] bg-white border border-ink-200 shadow-lg z-50">
+                  <div className="px-3 py-2 border-b border-ink-200 flex items-center justify-between">
+                    <span className="text-xs font-semibold">Notifications</span>
+                    <button onClick={() => dispatch({ type:'MARK_ALL_NOTIF' })} className="text-[11px] text-accent-600 font-medium">Mark all read</button>
+                  </div>
+                  <div className="max-h-80 overflow-y-auto">
+                    {state.notifications.slice(0,8).map(n => (
+                      <button key={n.id} onClick={() => { dispatch({ type:'MARK_NOTIF_READ', payload:n.id }); onNav(n.link); setShowNotif(false); }}
+                        className={`w-full px-3 py-2.5 text-left border-b border-ink-100 hover:bg-ink-50 flex items-start gap-2 ${!n.read ? 'bg-accent-50/30' : ''}`}>
+                        {!n.read && <div className="w-1.5 h-1.5 rounded-full bg-accent-600 mt-1.5 flex-shrink-0" />}
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-medium text-ink-900">{n.title}</div>
+                          <div className="text-[11px] text-ink-500 mt-0.5">{n.message}</div>
+                          <div className="text-[10px] text-ink-400 mt-0.5">{fmtDateShort(n.date)}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+          <div className="relative">
+            <button onClick={() => { setShowProfile(!showProfile); setShowNotif(false); }} className="flex items-center gap-2 p-1 pl-1.5 hover:bg-ink-100 rounded min-h-[36px]">
+              <div className="w-6 h-6 bg-ink-900 text-white rounded flex items-center justify-center text-[10px] font-semibold">AO</div>
+              <span className="text-xs font-medium text-ink-700 hidden sm:block">{state.settings.ownerName}</span>
+            </button>
+            {showProfile && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setShowProfile(false)} />
+                <div className="absolute top-full mt-1 right-0 w-56 bg-white border border-ink-200 shadow-lg z-50 py-1">
+                  <div className="px-3 py-2 border-b border-ink-100">
+                    <div className="text-xs font-medium text-ink-900">{state.settings.ownerName}</div>
+                    <div className="text-[11px] text-ink-500">{state.settings.contactEmail}</div>
+                  </div>
+                  <button onClick={() => { onNav('settings'); setShowProfile(false); }} className="w-full px-3 py-2 text-left text-xs hover:bg-ink-50 flex items-center gap-2"><Icon name="Settings" size={13} /> Settings</button>
+                  <button className="w-full px-3 py-2 text-left text-xs hover:bg-ink-50 flex items-center gap-2 text-red-600"><Icon name="LogOut" size={13} /> Sign out</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+};
+
+// ============================================================
+// DASHBOARD
+// ============================================================
+const Dashboard = ({ onNav }) => {
+  const { state } = useContext(AppContext);
+  const total = state.rooms.length;
+  const occupied = state.rooms.filter(r => r.status==='Occupied').length;
+  const available = state.rooms.filter(r => r.status==='Available').length;
+  const reserved = state.rooms.filter(r => r.status==='Reserved').length;
+  const rate = Math.round((occupied/total)*100);
+
+  const novPayments = state.payments.filter(p => p.period==='2026-11' && p.status==='Confirmed');
+  const collected = novPayments.reduce((s,p) => s + p.paid, 0);
+  const pending = state.payments.filter(p => p.status==='Pending').reduce((s,p) => s + (p.amount - p.paid), 0);
+
+  const outstanding = state.rooms.filter(r => r.status==='Occupied').reduce((s, r) => {
+    const paid = state.payments.filter(p => p.roomId===r.id && p.period==='2026-11' && p.status==='Confirmed').reduce((x,p) => x+p.paid, 0);
+    const room = state.rooms.find(x => x.id===r.id);
+    return s + Math.max(0, (room?.price||0) - paid);
+  }, 0);
+
+  const utilCollected = state.utilities.filter(u => u.period==='2026-11' && u.status==='Paid').reduce((s,u) => s+u.total, 0);
+  const utilPending = state.utilities.filter(u => u.status==='Unpaid').reduce((s,u) => s+u.total, 0);
+  const expenses = state.expenses.filter(e => e.date.startsWith('2026-11')).reduce((s,e) => s+e.amount, 0);
+  const net = collected + utilCollected - expenses;
+
+  const chartData = [
+    { m:'Jun', income:44000, expense:15000 },
+    { m:'Jul', income:46500, expense:16200 },
+    { m:'Aug', income:47000, expense:14800 },
+    { m:'Sep', income:45500, expense:17500 },
+    { m:'Oct', income:48000, expense:15600 },
+    { m:'Nov', income:collected+utilCollected, expense:expenses },
+  ];
+
+  const recentPay = state.payments.filter(p => p.status==='Confirmed').slice(-5).reverse();
+  const overdue = state.rooms.filter(r => r.status==='Occupied').filter(r => {
+    const paid = state.payments.filter(p => p.roomId===r.id && p.period==='2026-11' && p.status==='Confirmed').reduce((s,p) => s+p.paid, 0);
+    const room = state.rooms.find(x => x.id===r.id);
+    return paid < (room?.price||0);
+  });
+  const pendingApps = state.applications.filter(a => a.status==='Submitted' || a.status==='Under Review');
+  const expiring = state.agreements.filter(a => a.status==='Expiring');
+  const activeMaint = state.maintenance.filter(m => m.status!=='Completed' && m.status!=='Cancelled');
+
+  const Metric = ({ label, value, sub, onClick }) => (
+    <Card className="p-3" onClick={onClick}>
+      <div className="text-[11px] text-ink-500 font-medium">{label}</div>
+      <div className="text-base font-semibold text-ink-900 tabular mt-0.5">{value}</div>
+      {sub && <div className="text-[10px] text-ink-500 mt-0.5">{sub}</div>}
+    </Card>
+  );
+
+  return (
+    <div className="space-y-5">
+      <PageHeader title="Dashboard" description="Overview of property operations for November 2026." />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        <Metric label="Total Rooms" value={total} onClick={() => onNav('rooms')} />
+        <Metric label="Occupied" value={occupied} sub={`${rate}% occupancy`} onClick={() => onNav('rooms')} />
+        <Metric label="Available" value={available} onClick={() => onNav('rooms')} />
+        <Metric label="Reserved" value={reserved} onClick={() => onNav('reservations')} />
+        <Metric label="Rent Collected" value={pesoShort(collected)} sub={`of ${pesoShort(collected+outstanding)}`} onClick={() => onNav('payments')} />
+        <Metric label="Outstanding" value={pesoShort(outstanding)} onClick={() => onNav('payments')} />
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+        <Metric label="Pending Verification" value={pesoShort(pending)} sub={`${state.payments.filter(p=>p.status==='Pending').length} transactions`} onClick={() => onNav('payments')} />
+        <Metric label="Utility Collected" value={pesoShort(utilCollected)} onClick={() => onNav('utilities')} />
+        <Metric label="Operating Expenses" value={pesoShort(expenses)} onClick={() => onNav('expenses')} />
+        <Metric label="Net Operating Income" value={pesoShort(net)} onClick={() => onNav('reports')} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <Card className="lg:col-span-2 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold">Income vs Expenses</h3>
+            <span className="text-[11px] text-ink-500">Last 6 months</span>
+          </div>
+          <ResponsiveContainer width="100%" height={220}>
+            <AreaChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#e9ecef" />
+              <XAxis dataKey="m" tick={{ fontSize:11 }} stroke="#868e96" />
+              <YAxis tick={{ fontSize:11 }} stroke="#868e96" tickFormatter={v => `₱${(v/1000).toFixed(0)}k`} />
+              <Tooltip formatter={v => peso(v)} />
+              <Area type="monotone" dataKey="income" stroke="#212529" fill="#f1f3f5" strokeWidth={1.5} name="Income" />
+              <Area type="monotone" dataKey="expense" stroke="#868e96" fill="none" strokeWidth={1.5} strokeDasharray="4 4" name="Expenses" />
+            </AreaChart>
+          </ResponsiveContainer>
+        </Card>
+
+        <Card className="p-4">
+          <h3 className="text-sm font-semibold mb-3">Room Status</h3>
+          <div className="space-y-2.5">
+            {[
+              { l:'Occupied', c:occupied, color:'bg-emerald-600' },
+              { l:'Available', c:available, color:'bg-ink-400' },
+              { l:'Reserved', c:reserved, color:'bg-amber-500' },
+              { l:'Maintenance', c:state.rooms.filter(r=>r.status==='Maintenance').length, color:'bg-red-500' },
+            ].map(s => (
+              <div key={s.l}>
+                <div className="flex justify-between text-[11px] mb-1">
+                  <span className="text-ink-600">{s.l}</span>
+                  <span className="font-medium tabular">{s.c} ({Math.round(s.c/total*100)}%)</span>
+                </div>
+                <div className="h-1.5 bg-ink-100 rounded-sm overflow-hidden">
+                  <div className={`h-full ${s.color}`} style={{width:`${(s.c/total*100)}%`}} />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 pt-3 border-t border-ink-100 grid grid-cols-5 gap-1">
+            {state.rooms.map(r => (
+              <div key={r.id} onClick={() => onNav('rooms')}
+                title={`Room ${r.number} - ${r.status}`}
+                className={`aspect-square rounded-sm flex items-center justify-center cursor-pointer text-[9px] font-medium border ${
+                  r.status==='Occupied' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' :
+                  r.status==='Available' ? 'bg-ink-50 border-ink-200 text-ink-600' :
+                  r.status==='Reserved' ? 'bg-amber-50 border-amber-200 text-amber-700' :
+                  'bg-red-50 border-red-200 text-red-700'
+                }`}>{r.number}</div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <Card className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold">Recent Payments</h3>
+            <button onClick={() => onNav('payments')} className="text-[11px] text-accent-600 font-medium">View all</button>
+          </div>
+          <div className="space-y-0">
+            {recentPay.map(p => {
+              const t = state.tenants.find(x => x.id===p.tenantId);
+              const r = state.rooms.find(x => x.id===p.roomId);
+              return (
+                <div key={p.id} className="flex items-center justify-between py-2 border-b border-ink-100 last:border-0">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium text-ink-900 truncate">{t?.name}</div>
+                    <div className="text-[11px] text-ink-500">Room {r?.number} · {p.method} · {fmtDateShort(p.date)}</div>
+                  </div>
+                  <div className="text-xs font-semibold tabular text-ink-900 ml-2">{peso(p.paid)}</div>
+                </div>
+              );
+            })}
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold">Overdue / Outstanding</h3>
+            <button onClick={() => onNav('payments')} className="text-[11px] text-accent-600 font-medium">View all</button>
+          </div>
+          {overdue.length === 0 ? (
+            <div className="text-xs text-ink-500 text-center py-6">All tenants are up to date.</div>
+          ) : (
+            <div className="space-y-0">
+              {overdue.map(r => {
+                const t = state.tenants.find(x => x.id===r.tenantId);
+                const paid = state.payments.filter(p => p.roomId===r.id && p.period==='2026-11' && p.status==='Confirmed').reduce((s,p) => s+p.paid, 0);
+                const bal = r.price - paid;
+                return (
+                  <div key={r.id} className="flex items-center justify-between py-2 border-b border-ink-100 last:border-0">
+                    <div className="min-w-0 flex-1">
+                      <div className="text-xs font-medium text-ink-900 truncate">{t?.name}</div>
+                      <div className="text-[11px] text-ink-500">Room {r.number}</div>
+                    </div>
+                    <div className="text-xs font-semibold tabular text-red-600 ml-2">{peso(bal)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+        <Card className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold">Pending Applications</h3>
+            <button onClick={() => onNav('applications')} className="text-[11px] text-accent-600 font-medium">View</button>
+          </div>
+          {pendingApps.length === 0 ? <div className="text-xs text-ink-500 text-center py-4">No pending applications.</div> : (
+            <div className="space-y-0">
+              {pendingApps.map(a => (
+                <div key={a.id} className="py-2 border-b border-ink-100 last:border-0">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-medium text-ink-900">{a.name}</div>
+                    <Badge tone={a.status==='Submitted' ? 'muted' : 'info'}>{a.status}</Badge>
+                  </div>
+                  <div className="text-[11px] text-ink-500 mt-0.5">{a.requestedType} · {fmtDateShort(a.applied)}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold">Expiring Contracts</h3>
+            <button onClick={() => onNav('agreements')} className="text-[11px] text-accent-600 font-medium">View</button>
+          </div>
+          {expiring.length === 0 ? <div className="text-xs text-ink-500 text-center py-4">No expiring contracts.</div> : (
+            <div className="space-y-0">
+              {expiring.map(a => {
+                const t = state.tenants.find(x => x.id===a.tenantId);
+                const r = state.rooms.find(x => x.id===a.roomId);
+                const days = daysBetween(today(), a.end);
+                return (
+                  <div key={a.id} className="py-2 border-b border-ink-100 last:border-0">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-medium text-ink-900">{t?.name}</div>
+                      <Badge tone="warning">{days}d left</Badge>
+                    </div>
+                    <div className="text-[11px] text-ink-500 mt-0.5">Room {r?.number} · ends {fmtDateShort(a.end)}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold">Active Maintenance</h3>
+            <button onClick={() => onNav('maintenance')} className="text-[11px] text-accent-600 font-medium">View</button>
+          </div>
+          {activeMaint.length === 0 ? <div className="text-xs text-ink-500 text-center py-4">No active requests.</div> : (
+            <div className="space-y-0">
+              {activeMaint.slice(0,4).map(m => {
+                const r = state.rooms.find(x => x.id===m.roomId);
+                return (
+                  <div key={m.id} className="py-2 border-b border-ink-100 last:border-0">
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs font-medium text-ink-900 truncate">{m.problem}</div>
+                      <Badge tone={m.priority==='Urgent' || m.priority==='High' ? 'danger' : m.priority==='Medium' ? 'warning' : 'muted'}>{m.priority}</Badge>
+                    </div>
+                    <div className="text-[11px] text-ink-500 mt-0.5">Room {r?.number} · {m.status}</div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// ROOMS
+// ============================================================
+const RoomsPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [view, setView] = useState('grid');
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [modal, setModal] = useState(null);
+  const [edit, setEdit] = useState(null);
+
+  const filtered = state.rooms.filter(r => {
+    if (filter !== 'all' && r.status !== filter) return false;
+    if (search && !r.number.includes(search) && !r.type.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  const save = (data) => {
+    if (edit) { dispatch({ type:'UPDATE_ROOM', payload:{...edit, ...data} }); toast('Room updated'); }
+    else { dispatch({ type:'ADD_ROOM', payload:data }); toast('Room added'); }
+    setModal(false); setEdit(null);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Rooms" description={`${state.rooms.length} rooms · ${state.rooms.filter(r=>r.status==='Occupied').length} occupied`}
+        actions={<Button onClick={() => { setEdit(null); setModal(true); }}><Icon name="Plus" size={13} /> Add Room</Button>} />
+
+      <div className="flex flex-col sm:flex-row gap-2 mb-3">
+        <SearchInput value={search} onChange={setSearch} placeholder="Search room number or type..." />
+        <Select options={[{value:'all',label:'All Status'},{value:'Available',label:'Available'},{value:'Occupied',label:'Occupied'},{value:'Reserved',label:'Reserved'},{value:'Maintenance',label:'Maintenance'}]} value={filter} onChange={e => setFilter(e.target.value)} className="sm:w-40" />
+        <div className="flex border border-ink-300 rounded overflow-hidden self-start">
+          <button onClick={() => setView('grid')} className={`px-2.5 py-1.5 ${view==='grid' ? 'bg-ink-900 text-white' : 'text-ink-600'}`}><Icon name="Grid3X3" size={13} /></button>
+          <button onClick={() => setView('table')} className={`px-2.5 py-1.5 ${view==='table' ? 'bg-ink-900 text-white' : 'text-ink-600'}`}><Icon name="List" size={13} /></button>
+        </div>
+      </div>
+
+      {view === 'grid' ? (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
+          {filtered.map(r => {
+            const t = state.tenants.find(x => x.id===r.tenantId);
+            return (
+              <Card key={r.id} className="p-3 hover:border-ink-300 cursor-pointer" onClick={() => { setEdit(r); setModal(true); }}>
+                <div className="flex items-start justify-between mb-2">
+                  <div>
+                    <div className="text-sm font-semibold text-ink-900">Room {r.number}</div>
+                    <div className="text-[11px] text-ink-500">{r.type} · Floor {r.floor}</div>
+                  </div>
+                  <Badge tone={r.status==='Occupied'?'success':r.status==='Available'?'muted':r.status==='Reserved'?'warning':'danger'}>{r.status}</Badge>
+                </div>
+                <div className="text-xs tabular font-medium text-ink-900">{peso(r.price)}/mo</div>
+                {t ? <div className="text-[11px] text-ink-600 mt-1.5 truncate">{t.name}</div> : <div className="text-[11px] text-ink-400 mt-1.5">Vacant</div>}
+              </Card>
+            );
+          })}
+        </div>
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs min-w-[700px]">
+              <thead className="bg-ink-50 border-b border-ink-200">
+                <tr>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Room</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Type</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Floor</th>
+                  <th className="text-right px-3 py-2 font-medium text-ink-600">Price</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Status</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Tenant</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {filtered.map(r => {
+                  const t = state.tenants.find(x => x.id===r.tenantId);
+                  return (
+                    <tr key={r.id} className="hover:bg-ink-50 cursor-pointer" onClick={() => { setEdit(r); setModal(true); }}>
+                      <td className="px-3 py-2 font-medium">{r.number}</td>
+                      <td className="px-3 py-2 text-ink-600">{r.type}</td>
+                      <td className="px-3 py-2 text-ink-600">{r.floor}</td>
+                      <td className="px-3 py-2 text-right tabular">{peso(r.price)}</td>
+                      <td className="px-3 py-2"><Badge tone={r.status==='Occupied'?'success':r.status==='Available'?'muted':r.status==='Reserved'?'warning':'danger'}>{r.status}</Badge></td>
+                      <td className="px-3 py-2 text-ink-700">{t?.name || '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {filtered.length === 0 && <EmptyState icon="DoorOpen" title="No rooms found" message="Try adjusting your search or filter." />}
+
+      <Modal open={!!modal} onClose={() => { setModal(false); setEdit(null); }} title={edit ? `Edit Room ${edit.number}` : 'Add Room'}
+        footer={<><Button variant="secondary" onClick={() => { setModal(false); setEdit(null); }}>Cancel</Button><Button onClick={() => { const f = document.getElementById('room-form'); f.requestSubmit(); }}>Save</Button></>}>
+        <RoomForm room={edit} onSubmit={save} />
+      </Modal>
+    </div>
+  );
+};
+
+const RoomForm = ({ room, onSubmit }) => {
+  const [f, setF] = useState(room || { number:'', type:'Standard', floor:1, price:4500, status:'Available', tenantId:null, amenities:[], description:'', availableDate:null });
+  return (
+    <form id="room-form" onSubmit={e => { e.preventDefault(); onSubmit(f); }} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Room Number" value={f.number} onChange={e => setF({...f, number:e.target.value})} required />
+        <Select label="Type" options={[{value:'Standard',label:'Standard'},{value:'Deluxe',label:'Deluxe'},{value:'Premium',label:'Premium'}]} value={f.type} onChange={e => setF({...f, type:e.target.value})} />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Floor" type="number" value={f.floor} onChange={e => setF({...f, floor:Number(e.target.value)})} />
+        <Input label="Monthly Rent (₱)" type="number" value={f.price} onChange={e => setF({...f, price:Number(e.target.value)})} required />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Select label="Status" options={[{value:'Available',label:'Available'},{value:'Occupied',label:'Occupied'},{value:'Reserved',label:'Reserved'},{value:'Maintenance',label:'Maintenance'}]} value={f.status} onChange={e => setF({...f, status:e.target.value})} />
+        <Input label="Available Date" type="date" value={f.availableDate || ''} onChange={e => setF({...f, availableDate:e.target.value || null})} />
+      </div>
+      <Textarea label="Description" value={f.description} onChange={e => setF({...f, description:e.target.value})} placeholder="Brief description..." />
+    </form>
+  );
+};
+
+// ============================================================
+// APPLICATIONS
+// ============================================================
+const ApplicationsPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [filter, setFilter] = useState('all');
+  const [selected, setSelected] = useState(null);
+
+  const filtered = state.applications.filter(a => filter==='all' || a.status===filter);
+  const counts = { all:state.applications.length, Submitted:state.applications.filter(a=>a.status==='Submitted').length, 'Under Review':state.applications.filter(a=>a.status==='Under Review').length, Approved:state.applications.filter(a=>a.status==='Approved').length };
+
+  const updateStatus = (id, status) => {
+    dispatch({ type:'UPDATE_APPLICATION', payload:{ id, status } });
+    toast(`Application ${status.toLowerCase()}`);
+    setSelected(null);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Applications" description={`${state.applications.length} total applications`} />
+      <Tabs tabs={[
+        { id:'all', label:'All', count:counts.all },
+        { id:'Submitted', label:'Submitted', count:counts.Submitted },
+        { id:'Under Review', label:'Under Review', count:counts['Under Review'] },
+        { id:'Approved', label:'Approved', count:counts.Approved },
+      ]} active={filter} onChange={setFilter} />
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[800px]">
+            <thead className="bg-ink-50 border-b border-ink-200">
+              <tr>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Applicant</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Contact</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Requested</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Applied</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Move-in</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Status</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-100">
+              {filtered.map(a => (
+                <tr key={a.id} className="hover:bg-ink-50">
+                  <td className="px-3 py-2 font-medium text-ink-900">{a.name}</td>
+                  <td className="px-3 py-2 text-ink-600">{a.phone}</td>
+                  <td className="px-3 py-2 text-ink-600">{a.requestedType}</td>
+                  <td className="px-3 py-2 text-ink-600">{fmtDateShort(a.applied)}</td>
+                  <td className="px-3 py-2 text-ink-600">{fmtDateShort(a.moveIn)}</td>
+                  <td className="px-3 py-2"><Badge tone={a.status==='Submitted'?'muted':a.status==='Under Review'?'info':a.status==='Approved'?'success':a.status==='Rejected'?'danger':'default'}>{a.status}</Badge></td>
+                  <td className="px-3 py-2 text-right"><Button size="sm" variant="ghost" onClick={() => setSelected(a)}>Review</Button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={!!selected} onClose={() => setSelected(null)} title="Application Review" size="lg"
+        footer={selected && (selected.status==='Submitted' || selected.status==='Under Review') ? (
+          <>
+            <Button variant="danger" onClick={() => updateStatus(selected.id, 'Rejected')}>Reject</Button>
+            <Button onClick={() => updateStatus(selected.id, 'Approved')}>Approve</Button>
+          </>
+        ) : null}>
+        {selected && (
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div><div className="text-ink-500 text-[11px]">Name</div><div className="font-medium">{selected.name}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Phone</div><div className="font-medium">{selected.phone}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Email</div><div className="font-medium">{selected.email}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Requested Type</div><div className="font-medium">{selected.requestedType}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Applied</div><div className="font-medium">{fmtDate(selected.applied)}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Preferred Move-in</div><div className="font-medium">{fmtDate(selected.moveIn)}</div></div>
+            </div>
+            <div className="pt-3 border-t border-ink-100">
+              <div className="text-[11px] text-ink-500 mb-1">Status</div>
+              <Badge tone={selected.status==='Submitted'?'muted':selected.status==='Under Review'?'info':selected.status==='Approved'?'success':selected.status==='Rejected'?'danger':'default'}>{selected.status}</Badge>
+            </div>
+            <div>
+              <div className="text-[11px] text-ink-500 mb-1">Internal Notes</div>
+              <div className="text-xs text-ink-700 bg-ink-50 p-2 rounded border border-ink-100 min-h-[40px]">{selected.notes || 'No notes yet.'}</div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// RESERVATIONS
+// ============================================================
+const ReservationsPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [selected, setSelected] = useState(null);
+
+  const updateStatus = (id, status) => {
+    dispatch({ type:'UPDATE_RESERVATION', payload:{ id, status } });
+    toast(`Reservation ${status.toLowerCase()}`);
+    setSelected(null);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Reservations" description={`${state.reservations.length} total reservations`} />
+      <div className="space-y-2">
+        {state.reservations.map(r => {
+          const room = state.rooms.find(x => x.id===r.roomId);
+          const daysLeft = daysBetween(today(), r.expires);
+          const expired = daysLeft < 0;
+          return (
+            <Card key={r.id} className="p-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 bg-ink-100 rounded flex items-center justify-center flex-shrink-0">
+                    <Icon name="CalendarCheck" size={16} className="text-ink-600" />
+                  </div>
+                  <div>
+                    <div className="text-sm font-medium text-ink-900">{r.applicantName}</div>
+                    <div className="text-[11px] text-ink-500 mt-0.5">
+                      Room {room?.number || 'TBD'} · Reserved {fmtDateShort(r.reserved)} · Move-in {fmtDateShort(r.moveIn)}
+                    </div>
+                    <div className="text-[11px] text-ink-500">Expires {fmtDateShort(r.expires)} {expired ? <span className="text-red-600 font-medium">(expired)</span> : <span className="text-amber-600">({daysLeft}d left)</span>}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Badge tone={r.status==='Confirmed'?'success':r.status==='Pending'?'warning':r.status==='Expired'?'danger':'muted'}>{r.status}</Badge>
+                  <Button size="sm" variant="secondary" onClick={() => setSelected(r)}>Manage</Button>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Modal open={!!selected} onClose={() => setSelected(null)} title="Reservation Details"
+        footer={selected && (selected.status==='Pending' || selected.status==='Confirmed') ? (
+          <>
+            <Button variant="danger" onClick={() => updateStatus(selected.id, 'Cancelled')}>Cancel</Button>
+            {selected.status==='Pending' && <Button onClick={() => updateStatus(selected.id, 'Confirmed')}>Confirm</Button>}
+          </>
+        ) : null}>
+        {selected && (
+          <div className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div><div className="text-ink-500 text-[11px]">Applicant</div><div className="font-medium">{selected.applicantName}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Room</div><div className="font-medium">{state.rooms.find(r=>r.id===selected.roomId)?.number || 'TBD'}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Reserved</div><div className="font-medium">{fmtDate(selected.reserved)}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Move-in</div><div className="font-medium">{fmtDate(selected.moveIn)}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Expires</div><div className="font-medium">{fmtDate(selected.expires)}</div></div>
+              <div><div className="text-ink-500 text-[11px]">Deposit Paid</div><div className="font-medium tabular">{peso(selected.depositPaid)}</div></div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// TENANTS
+// ============================================================
+const TenantsPage = () => {
+  const { state } = useContext(AppContext);
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+
+  const filtered = state.tenants.filter(t => !search || t.name.toLowerCase().includes(search.toLowerCase()) || t.phone.includes(search));
+
+  return (
+    <div>
+      <PageHeader title="Tenants" description={`${state.tenants.length} active tenants`}
+        actions={<Button><Icon name="Plus" size={13} /> Add Tenant</Button>} />
+      <div className="mb-3"><SearchInput value={search} onChange={setSearch} placeholder="Search tenant name or phone..." /></div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+        {filtered.map(t => {
+          const room = state.rooms.find(r => r.id===t.roomId);
+          const paid = state.payments.filter(p => p.tenantId===t.id && p.period==='2026-11' && p.status==='Confirmed').reduce((s,p) => s+p.paid, 0);
+          const bal = (room?.price||0) - paid;
+          return (
+            <Card key={t.id} className="p-3 cursor-pointer hover:border-ink-300" onClick={() => setSelected(t)}>
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 bg-ink-900 text-white rounded flex items-center justify-center text-[11px] font-semibold flex-shrink-0">{t.name.charAt(0)}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-medium text-ink-900 truncate">{t.name}</div>
+                  <div className="text-[11px] text-ink-500">{t.phone}</div>
+                </div>
+              </div>
+              <div className="mt-2.5 grid grid-cols-2 gap-2 text-[11px]">
+                <div><div className="text-ink-500">Room</div><div className="font-medium text-ink-900">{room?.number || '—'}</div></div>
+                <div><div className="text-ink-500">Balance</div><div className={`font-medium tabular ${bal > 0 ? 'text-red-600' : 'text-emerald-600'}`}>{bal > 0 ? peso(bal) : 'Paid'}</div></div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      <Modal open={!!selected} onClose={() => setSelected(null)} title="Tenant Profile" size="lg">
+        {selected && (() => {
+          const room = state.rooms.find(r => r.id===selected.roomId);
+          const pays = state.payments.filter(p => p.tenantId===selected.id);
+          return (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 pb-3 border-b border-ink-100">
+                <div className="w-11 h-11 bg-ink-900 text-white rounded flex items-center justify-center text-sm font-semibold">{selected.name.charAt(0)}</div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm font-semibold text-ink-900">{selected.name}</div>
+                  <div className="text-[11px] text-ink-500">{selected.phone} · {selected.email}</div>
+                  <div className="text-[10px] text-ink-400 mt-0.5">Emergency: {selected.emergency}</div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+                <div><div className="text-ink-500 text-[11px]">Room</div><div className="font-medium">{room?.number || '—'}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Rent</div><div className="font-medium tabular">{peso(room?.price||0)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Move-in</div><div className="font-medium">{fmtDate(selected.moveIn)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Deposit</div><div className="font-medium tabular">{peso(selected.deposit)}</div></div>
+              </div>
+              <div>
+                <div className="text-xs font-semibold mb-2">Payment History</div>
+                <div className="border border-ink-200 rounded overflow-hidden">
+                  <table className="w-full text-xs">
+                    <thead className="bg-ink-50 border-b border-ink-200">
+                      <tr>
+                        <th className="text-left px-2 py-1.5 font-medium text-ink-600">Period</th>
+                        <th className="text-right px-2 py-1.5 font-medium text-ink-600">Amount</th>
+                        <th className="text-left px-2 py-1.5 font-medium text-ink-600">Date</th>
+                        <th className="text-left px-2 py-1.5 font-medium text-ink-600">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-ink-100">
+                      {pays.slice(-6).reverse().map(p => (
+                        <tr key={p.id}>
+                          <td className="px-2 py-1.5">{p.period}</td>
+                          <td className="px-2 py-1.5 text-right tabular">{peso(p.paid)}</td>
+                          <td className="px-2 py-1.5 text-ink-600">{fmtDateShort(p.date)}</td>
+                          <td className="px-2 py-1.5"><Badge tone={p.status==='Confirmed'?'success':p.status==='Pending'?'warning':'danger'}>{p.status}</Badge></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// AGREEMENTS
+// ============================================================
+const AgreementsPage = () => {
+  const { state } = useContext(AppContext);
+  const [selected, setSelected] = useState(null);
+
+  return (
+    <div>
+      <PageHeader title="Rental Agreements" description={`${state.agreements.length} agreements · ${state.agreements.filter(a=>a.status==='Expiring').length} expiring soon`}
+        actions={<Button><Icon name="Plus" size={13} /> New Agreement</Button>} />
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[800px]">
+            <thead className="bg-ink-50 border-b border-ink-200">
+              <tr>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Contract #</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Tenant</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Room</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Period</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Rent</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Status</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-100">
+              {state.agreements.map(a => {
+                const t = state.tenants.find(x => x.id===a.tenantId);
+                const r = state.rooms.find(x => x.id===a.roomId);
+                return (
+                  <tr key={a.id} className="hover:bg-ink-50">
+                    <td className="px-3 py-2 font-medium">{a.contractNo}</td>
+                    <td className="px-3 py-2">{t?.name}</td>
+                    <td className="px-3 py-2">{r?.number}</td>
+                    <td className="px-3 py-2 text-ink-600">{fmtDateShort(a.start)} — {fmtDateShort(a.end)}</td>
+                    <td className="px-3 py-2 text-right tabular">{peso(a.rent)}</td>
+                    <td className="px-3 py-2"><Badge tone={a.status==='Active'?'success':'warning'}>{a.status}</Badge></td>
+                    <td className="px-3 py-2 text-right"><Button size="sm" variant="ghost" onClick={() => setSelected(a)}>View</Button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={!!selected} onClose={() => setSelected(null)} title="Agreement Details" size="lg"
+        footer={<Button variant="secondary" onClick={() => window.print()}><Icon name="Printer" size={13} /> Print</Button>}>
+        {selected && (() => {
+          const t = state.tenants.find(x => x.id===selected.tenantId);
+          const r = state.rooms.find(x => x.id===selected.roomId);
+          return (
+            <div className="space-y-3">
+              <div className="text-center pb-3 border-b border-ink-100">
+                <div className="text-xs text-ink-500">{state.settings.businessName}</div>
+                <div className="text-sm font-semibold mt-1">RENTAL AGREEMENT</div>
+                <div className="text-[11px] text-ink-500 mt-0.5">{selected.contractNo}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-xs">
+                <div><div className="text-ink-500 text-[11px]">Tenant</div><div className="font-medium">{t?.name}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Room</div><div className="font-medium">{r?.number} ({r?.type})</div></div>
+                <div><div className="text-ink-500 text-[11px]">Start</div><div className="font-medium">{fmtDate(selected.start)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">End</div><div className="font-medium">{fmtDate(selected.end)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Monthly Rent</div><div className="font-medium tabular">{peso(selected.rent)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Deposit</div><div className="font-medium tabular">{peso(selected.deposit)}</div></div>
+              </div>
+              <div className="text-[10px] text-ink-400 pt-3 border-t border-ink-100 italic">Sample agreement preview for demonstration purposes only.</div>
+            </div>
+          );
+        })()}
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// PAYMENTS
+// ============================================================
+const PaymentsPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [recordOpen, setRecordOpen] = useState(false);
+  const [review, setReview] = useState(null);
+  const [receipt, setReceipt] = useState(null);
+
+  const occupied = state.rooms.filter(r => r.status==='Occupied');
+  const obligations = occupied.map(r => {
+    const t = state.tenants.find(x => x.id===r.tenantId);
+    if (!t) return null;
+    const confirmed = state.payments.filter(p => p.roomId===r.id && p.period==='2026-11' && p.status==='Confirmed').reduce((s,p) => s+p.paid, 0);
+    const pending = state.payments.filter(p => p.roomId===r.id && p.period==='2026-11' && p.status==='Pending').reduce((s,p) => s+(p.amount-p.paid), 0);
+    const bal = r.price - confirmed;
+    let status = 'Paid';
+    if (bal > 0 && confirmed > 0) status = 'Partial';
+    else if (bal >= r.price && pending > 0) status = 'Pending Verification';
+    else if (bal >= r.price) status = 'Unpaid';
+    return { tenant:t, room:r, rent:r.price, paid:confirmed, pending, balance:bal, status };
+  }).filter(Boolean);
+
+  const filtered = obligations.filter(o => {
+    if (filter==='all') return true;
+    if (filter==='paid') return o.status==='Paid';
+    if (filter==='partial') return o.status==='Partial';
+    if (filter==='pending') return o.status==='Pending Verification';
+    if (filter==='unpaid') return o.status==='Unpaid';
+    return true;
+  }).filter(o => !search || o.tenant.name.toLowerCase().includes(search.toLowerCase()));
+
+  const totalExpected = obligations.reduce((s,o) => s+o.rent, 0);
+  const totalCollected = obligations.reduce((s,o) => s+o.paid, 0);
+  const totalOutstanding = obligations.reduce((s,o) => s+o.balance, 0);
+
+  const confirmPayment = (id, status) => {
+    dispatch({ type:'UPDATE_PAYMENT', payload:{ id, status, recordedBy:'Owner', date:today() } });
+    toast(`Payment ${status.toLowerCase()}`);
+    setReview(null);
+  };
+
+  const recordCash = (data) => {
+    dispatch({ type:'ADD_PAYMENT', payload:data });
+    toast('Cash payment recorded');
+    setRecordOpen(false);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Rent & Payments" description="November 2026 billing period"
+        actions={<Button onClick={() => setRecordOpen(true)}><Icon name="Plus" size={13} /> Record Cash Payment</Button>} />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Expected</div><div className="text-sm font-semibold tabular">{peso(totalExpected)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Collected</div><div className="text-sm font-semibold tabular text-emerald-600">{peso(totalCollected)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Outstanding</div><div className="text-sm font-semibold tabular text-red-600">{peso(totalOutstanding)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Collection Rate</div><div className="text-sm font-semibold tabular">{Math.round(totalCollected/totalExpected*100)}%</div></Card>
+      </div>
+
+      <Tabs tabs={[
+        { id:'all', label:'All' },
+        { id:'paid', label:'Paid' },
+        { id:'partial', label:'Partial' },
+        { id:'pending', label:'Pending Verification' },
+        { id:'unpaid', label:'Unpaid' },
+      ]} active={filter} onChange={setFilter} />
+
+      <div className="mb-3"><SearchInput value={search} onChange={setSearch} placeholder="Search tenant..." /></div>
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[900px]">
+            <thead className="bg-ink-50 border-b border-ink-200">
+              <tr>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Tenant</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Room</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Rent</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Paid</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Balance</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Status</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-100">
+              {filtered.map(o => (
+                <tr key={o.tenant.id} className="hover:bg-ink-50">
+                  <td className="px-3 py-2 font-medium">{o.tenant.name}</td>
+                  <td className="px-3 py-2">{o.room.number}</td>
+                  <td className="px-3 py-2 text-right tabular">{peso(o.rent)}</td>
+                  <td className="px-3 py-2 text-right tabular text-emerald-600">{peso(o.paid)}</td>
+                  <td className="px-3 py-2 text-right tabular font-medium text-red-600">{o.balance > 0 ? peso(o.balance) : '—'}</td>
+                  <td className="px-3 py-2"><Badge tone={o.status==='Paid'?'success':o.status==='Partial'?'warning':o.status==='Pending Verification'?'info':'danger'}>{o.status}</Badge></td>
+                  <td className="px-3 py-2 text-right">
+                    <div className="flex justify-end gap-1">
+                      {o.pending > 0 && <Button size="sm" variant="accent" onClick={() => { const p = state.payments.find(x => x.roomId===o.room.id && x.status==='Pending'); setReview(p); }}>Review</Button>}
+                      {o.paid > 0 && <Button size="sm" variant="ghost" onClick={() => setReceipt(o)}>Receipt</Button>}
+                      {o.balance > 0 && o.status!=='Pending Verification' && <Button size="sm" variant="ghost" onClick={() => setRecordOpen(true)}>Collect</Button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={recordOpen} onClose={() => setRecordOpen(false)} title="Record Cash Payment"
+        footer={<><Button variant="secondary" onClick={() => setRecordOpen(false)}>Cancel</Button><Button onClick={() => document.getElementById('cash-form').requestSubmit()}>Confirm & Record</Button></>}>
+        <CashPaymentForm rooms={state.rooms} tenants={state.tenants} onSubmit={recordCash} />
+      </Modal>
+
+      <Modal open={!!review} onClose={() => setReview(null)} title="Payment Verification"
+        footer={review && <>
+          <Button variant="danger" onClick={() => confirmPayment(review.id, 'Rejected')}>Reject</Button>
+          <Button onClick={() => confirmPayment(review.id, 'Confirmed')}>Confirm Payment</Button>
+        </>}>
+        {review && (() => {
+          const t = state.tenants.find(x => x.id===review.tenantId);
+          const r = state.rooms.find(x => x.id===review.roomId);
+          return (
+            <div className="space-y-3 text-xs">
+              <div className="bg-amber-50 border border-amber-200 p-2.5 rounded text-[11px] text-amber-800">
+                <Icon name="AlertTriangle" size={13} className="inline mr-1" />
+                Verify the actual transaction before confirming. Do not confirm without checking your bank or GCash account.
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><div className="text-ink-500 text-[11px]">Tenant</div><div className="font-medium">{t?.name}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Room</div><div className="font-medium">{r?.number}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Reference</div><div className="font-medium">{review.refNo}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Method</div><div className="font-medium">{review.method}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Amount</div><div className="font-semibold tabular text-base">{peso(review.amount)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Submitted</div><div className="font-medium">{fmtDate(review.date)}</div></div>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
+      <Modal open={!!receipt} onClose={() => setReceipt(null)} title="Official Receipt"
+        footer={<Button variant="secondary" onClick={() => window.print()}><Icon name="Printer" size={13} /> Print</Button>}>
+        {receipt && (() => {
+          const p = state.payments.find(x => x.roomId===receipt.room.id && x.status==='Confirmed');
+          return (
+            <div className="space-y-3 text-xs">
+              <div className="text-center pb-3 border-b border-ink-100">
+                <div className="text-sm font-semibold">{state.settings.businessName}</div>
+                <div className="text-[11px] text-ink-500">{state.settings.businessAddress}</div>
+                <div className="text-[11px] text-ink-500">{state.settings.contactPhone}</div>
+                <div className="text-xs font-semibold mt-2 uppercase tracking-wide">Official Receipt</div>
+                <div className="text-[11px] text-ink-500">{p?.refNo || 'OR-' + genId().toUpperCase()}</div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><div className="text-ink-500 text-[11px]">Tenant</div><div className="font-medium">{receipt.tenant.name}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Room</div><div className="font-medium">{receipt.room.number}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Date</div><div className="font-medium">{fmtDate(p?.date || today())}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Method</div><div className="font-medium">{p?.method || 'Cash'}</div></div>
+              </div>
+              <div className="border-t border-b border-ink-100 py-2">
+                <div className="flex justify-between"><span className="text-ink-600">Amount Paid</span><span className="font-semibold tabular text-emerald-600">{peso(receipt.paid)}</span></div>
+                <div className="flex justify-between mt-1"><span className="text-ink-600">Remaining Balance</span><span className="font-semibold tabular">{peso(receipt.balance)}</span></div>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+    </div>
+  );
+};
+
+const CashPaymentForm = ({ rooms, tenants, onSubmit }) => {
+  const occupied = rooms.filter(r => r.status==='Occupied');
+  const [f, setF] = useState({ tenantId:'', roomId:'', date:today(), amount:0, method:'Cash', refNo:'OR-'+today().replace(/-/g,'')+'-'+Math.floor(Math.random()*900+100), description:'Rent payment', status:'Confirmed', recordedBy:'Owner', period:'2026-11' });
+  const selectedRoom = rooms.find(r => r.id===f.roomId);
+  return (
+    <form id="cash-form" onSubmit={e => { e.preventDefault(); onSubmit({...f, roomId:selectedRoom?.id || f.roomId}); }} className="space-y-3">
+      <Select label="Tenant" options={[{value:'',label:'Select tenant'},...tenants.map(t => ({value:t.id, label:t.name}))]} value={f.tenantId} onChange={e => {
+        const t = tenants.find(x => x.id===e.target.value);
+        const r = rooms.find(x => x.id===t?.roomId);
+        setF({...f, tenantId:e.target.value, roomId:r?.id||'', amount:r?.price||0 });
+      }} required />
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Date" type="date" value={f.date} onChange={e => setF({...f, date:e.target.value})} required />
+        <Input label="Amount (₱)" type="number" value={f.amount} onChange={e => setF({...f, amount:Number(e.target.value)})} required />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Select label="Method" options={[{value:'Cash',label:'Cash'},{value:'GCash',label:'GCash'},{value:'Bank Transfer',label:'Bank Transfer'}]} value={f.method} onChange={e => setF({...f, method:e.target.value})} />
+        <Input label="Receipt #" value={f.refNo} onChange={e => setF({...f, refNo:e.target.value})} />
+      </div>
+      <Input label="Description" value={f.description} onChange={e => setF({...f, description:e.target.value})} />
+      {selectedRoom && f.amount > 0 && (
+        <div className="bg-ink-50 border border-ink-200 rounded p-2.5 text-xs">
+          <div className="flex justify-between"><span className="text-ink-600">Monthly Rent</span><span className="font-medium tabular">{peso(selectedRoom.price)}</span></div>
+          <div className="flex justify-between mt-1"><span className="text-ink-600">Payment</span><span className="font-medium tabular text-emerald-600">{peso(f.amount)}</span></div>
+          <div className="flex justify-between mt-1 pt-1 border-t border-ink-200"><span className="text-ink-600">Balance</span><span className="font-semibold tabular">{peso(Math.max(0, selectedRoom.price - f.amount))}</span></div>
+        </div>
+      )}
+    </form>
+  );
+};
+
+// ============================================================
+// CASH COLLECTION REGISTER
+// ============================================================
+const CollectionPage = () => {
+  const { state } = useContext(AppContext);
+  const [method, setMethod] = useState('all');
+  const confirmed = state.payments.filter(p => p.status==='Confirmed');
+  const filtered = confirmed.filter(p => method==='all' || p.method===method);
+
+  const total = filtered.reduce((s,p) => s+p.paid, 0);
+  const byMethod = { Cash:0, GCash:0, 'Bank Transfer':0, 'QR Payment':0 };
+  filtered.forEach(p => { byMethod[p.method] = (byMethod[p.method]||0) + p.paid; });
+
+  return (
+    <div>
+      <PageHeader title="Cash Collection Register" description="Actual payments received and confirmed"
+        actions={<Button variant="secondary" onClick={() => window.print()}><Icon name="Printer" size={13} /> Print Report</Button>} />
+
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-2 mb-3">
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Total Received</div><div className="text-sm font-semibold tabular">{peso(total)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Cash</div><div className="text-sm font-semibold tabular">{peso(byMethod.Cash)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">GCash</div><div className="text-sm font-semibold tabular">{peso(byMethod.GCash)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Bank Transfer</div><div className="text-sm font-semibold tabular">{peso(byMethod['Bank Transfer'])}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">QR Payment</div><div className="text-sm font-semibold tabular">{peso(byMethod['QR Payment'])}</div></Card>
+      </div>
+
+      <Tabs tabs={[
+        { id:'all', label:'All Methods' },
+        { id:'Cash', label:'Cash' },
+        { id:'GCash', label:'GCash' },
+        { id:'Bank Transfer', label:'Bank Transfer' },
+        { id:'QR Payment', label:'QR Payment' },
+      ]} active={method} onChange={setMethod} />
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[800px]">
+            <thead className="bg-ink-50 border-b border-ink-200">
+              <tr>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Receipt #</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Date</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Tenant</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Room</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Method</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Amount</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Received By</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-100">
+              {filtered.slice().reverse().map(p => {
+                const t = state.tenants.find(x => x.id===p.tenantId);
+                const r = state.rooms.find(x => x.id===p.roomId);
+                return (
+                  <tr key={p.id} className="hover:bg-ink-50">
+                    <td className="px-3 py-2 font-medium">{p.refNo}</td>
+                    <td className="px-3 py-2 text-ink-600">{fmtDate(p.date)}</td>
+                    <td className="px-3 py-2">{t?.name}</td>
+                    <td className="px-3 py-2">{r?.number}</td>
+                    <td className="px-3 py-2"><Badge>{p.method}</Badge></td>
+                    <td className="px-3 py-2 text-right tabular font-medium">{peso(p.paid)}</td>
+                    <td className="px-3 py-2 text-ink-600">{p.recordedBy}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+            <tfoot className="bg-ink-50 border-t-2 border-ink-200">
+              <tr>
+                <td colSpan="5" className="px-3 py-2 font-semibold">Total</td>
+                <td className="px-3 py-2 text-right font-semibold tabular">{peso(total)}</td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================
+// UTILITIES
+// ============================================================
+const UtilitiesPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [tab, setTab] = useState('all');
+  const [addOpen, setAddOpen] = useState(false);
+
+  const filtered = state.utilities.filter(u => {
+    if (tab==='water') return u.type==='Water';
+    if (tab==='electricity') return u.type==='Electricity';
+    if (tab==='unpaid') return u.status==='Unpaid';
+    return true;
+  });
+
+  const totalWater = state.utilities.filter(u => u.type==='Water' && u.period==='2026-11').reduce((s,u) => s+u.total, 0);
+  const totalElec = state.utilities.filter(u => u.type==='Electricity' && u.period==='2026-11').reduce((s,u) => s+u.total, 0);
+  const unpaid = state.utilities.filter(u => u.status==='Unpaid').reduce((s,u) => s+u.total, 0);
+
+  const markPaid = (id) => { dispatch({ type:'UPDATE_UTILITY', payload:{ id, status:'Paid' } }); toast('Marked as paid'); };
+
+  return (
+    <div>
+      <PageHeader title="Utility Billing" description="Water and electricity billing for November 2026"
+        actions={<Button onClick={() => setAddOpen(true)}><Icon name="Plus" size={13} /> Add Reading</Button>} />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Water Charges</div><div className="text-sm font-semibold tabular">{peso(totalWater)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Electricity Charges</div><div className="text-sm font-semibold tabular">{peso(totalElec)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Unpaid Total</div><div className="text-sm font-semibold tabular text-red-600">{peso(unpaid)}</div></Card>
+      </div>
+
+      <Tabs tabs={[
+        { id:'all', label:'All' },
+        { id:'water', label:'Water' },
+        { id:'electricity', label:'Electricity' },
+        { id:'unpaid', label:'Unpaid' },
+      ]} active={tab} onChange={setTab} />
+
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[900px]">
+            <thead className="bg-ink-50 border-b border-ink-200">
+              <tr>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Type</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Room</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Tenant</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Prev</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Curr</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Usage</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Rate</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Total</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Status</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-100">
+              {filtered.map(u => {
+                const t = state.tenants.find(x => x.id===u.tenantId);
+                const r = state.rooms.find(x => x.id===u.roomId);
+                return (
+                  <tr key={u.id} className="hover:bg-ink-50">
+                    <td className="px-3 py-2"><div className="flex items-center gap-1.5"><Icon name={u.type==='Water'?'Droplets':'Zap'} size={12} className={u.type==='Water'?'text-blue-500':'text-amber-500'} /><span className="font-medium">{u.type}</span></div></td>
+                    <td className="px-3 py-2">{r?.number}</td>
+                    <td className="px-3 py-2">{t?.name}</td>
+                    <td className="px-3 py-2 text-right tabular text-ink-500">{u.prev}</td>
+                    <td className="px-3 py-2 text-right tabular font-medium">{u.curr}</td>
+                    <td className="px-3 py-2 text-right tabular">{u.consumption} {u.type==='Electricity'?'kWh':'m³'}</td>
+                    <td className="px-3 py-2 text-right tabular text-ink-600">{peso(u.rate)}</td>
+                    <td className="px-3 py-2 text-right tabular font-medium">{peso(u.total)}</td>
+                    <td className="px-3 py-2"><Badge tone={u.status==='Paid'?'success':'warning'}>{u.status}</Badge></td>
+                    <td className="px-3 py-2 text-right">{u.status==='Unpaid' && <Button size="sm" variant="ghost" onClick={() => markPaid(u.id)}>Mark Paid</Button>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Utility Reading"
+        footer={<><Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={() => document.getElementById('util-form').requestSubmit()}>Save Reading</Button></>}>
+        <UtilityForm rooms={state.rooms} tenants={state.tenants} settings={state.settings} onSubmit={(data) => { dispatch({ type:'ADD_UTILITY', payload:data }); toast('Reading added'); setAddOpen(false); }} />
+      </Modal>
+    </div>
+  );
+};
+
+const UtilityForm = ({ rooms, tenants, settings, onSubmit }) => {
+  const occupied = rooms.filter(r => r.status==='Occupied');
+  const [f, setF] = useState({ type:'Electricity', roomId:'', tenantId:'', period:'2026-11', prev:0, curr:0, consumption:0, rate:settings.electricityRate, total:0, status:'Unpaid' });
+  const update = (prev, curr) => {
+    const rate = f.type==='Water' ? settings.waterRate : settings.electricityRate;
+    const consumption = Math.max(0, curr - prev);
+    setF({ ...f, prev, curr, rate, consumption, total: consumption * rate });
+  };
+  return (
+    <form id="util-form" onSubmit={e => { e.preventDefault(); onSubmit(f); }} className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <Select label="Type" options={[{value:'Water',label:'Water'},{value:'Electricity',label:'Electricity'}]} value={f.type} onChange={e => {
+          const rate = e.target.value==='Water' ? settings.waterRate : settings.electricityRate;
+          setF({...f, type:e.target.value, rate, total:f.consumption*rate });
+        }} />
+        <Select label="Room" options={[{value:'',label:'Select room'},...occupied.map(r => ({value:r.id, label:`Room ${r.number}`}))]} value={f.roomId} onChange={e => {
+          const r = rooms.find(x => x.id===e.target.value);
+          setF({...f, roomId:e.target.value, tenantId:r?.tenantId||'' });
+        }} required />
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Input label="Previous Reading" type="number" value={f.prev} onChange={e => update(Number(e.target.value), f.curr)} required />
+        <Input label="Current Reading" type="number" value={f.curr} onChange={e => update(f.prev, Number(e.target.value))} required />
+      </div>
+      <div className="bg-ink-50 border border-ink-200 rounded p-2.5 text-xs">
+        <div className="flex justify-between"><span className="text-ink-600">Consumption</span><span className="font-medium tabular">{f.consumption} {f.type==='Water'?'m³':'kWh'}</span></div>
+        <div className="flex justify-between mt-1"><span className="text-ink-600">Rate</span><span className="tabular">{peso(f.rate)} / {f.type==='Water'?'m³':'kWh'}</span></div>
+        <div className="flex justify-between mt-1 pt-1 border-t border-ink-200"><span className="text-ink-600">Total</span><span className="font-semibold tabular text-accent-600">{peso(f.total)}</span></div>
+      </div>
+    </form>
+  );
+};
+
+// ============================================================
+// EXPENSES
+// ============================================================
+const ExpensesPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [filter, setFilter] = useState('all');
+  const [addOpen, setAddOpen] = useState(false);
+
+  const filtered = state.expenses.filter(e => filter==='all' || e.category===filter);
+  const total = filtered.reduce((s,e) => s+e.amount, 0);
+  const cats = [...new Set(state.expenses.map(e => e.category))];
+
+  return (
+    <div>
+      <PageHeader title="Expenses" description="Operating expenses and costs"
+        actions={<Button onClick={() => setAddOpen(true)}><Icon name="Plus" size={13} /> Add Expense</Button>} />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mb-3">
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Total Expenses</div><div className="text-sm font-semibold tabular text-red-600">{peso(state.expenses.reduce((s,e)=>s+e.amount,0))}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">This Month</div><div className="text-sm font-semibold tabular">{peso(state.expenses.filter(e=>e.date.startsWith('2026-11')).reduce((s,e)=>s+e.amount,0))}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Categories</div><div className="text-sm font-semibold">{cats.length}</div></Card>
+      </div>
+
+      <Card className="overflow-hidden">
+        <div className="px-3 py-2 border-b border-ink-200 flex items-center justify-between">
+          <span className="text-xs font-semibold">Expense Records</span>
+          <Select options={[{value:'all',label:'All Categories'},...cats.map(c => ({value:c,label:c}))]} value={filter} onChange={e => setFilter(e.target.value)} className="w-40" />
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[600px]">
+            <thead className="bg-ink-50 border-b border-ink-200">
+              <tr>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Date</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Category</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Description</th>
+                <th className="text-left px-3 py-2 font-medium text-ink-600">Method</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600">Amount</th>
+                <th className="text-right px-3 py-2 font-medium text-ink-600"></th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-100">
+              {filtered.map(e => (
+                <tr key={e.id} className="hover:bg-ink-50">
+                  <td className="px-3 py-2 text-ink-600">{fmtDateShort(e.date)}</td>
+                  <td className="px-3 py-2"><Badge>{e.category}</Badge></td>
+                  <td className="px-3 py-2">{e.description}</td>
+                  <td className="px-3 py-2 text-ink-600">{e.method}</td>
+                  <td className="px-3 py-2 text-right tabular font-medium text-red-600">{peso(e.amount)}</td>
+                  <td className="px-3 py-2 text-right"><button onClick={() => { if(confirm('Delete this expense?')) { dispatch({ type:'DELETE_EXPENSE', payload:e.id }); toast('Deleted'); } }} className="text-red-500 hover:text-red-700 p-1"><Icon name="Trash2" size={13} /></button></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="bg-ink-50 border-t-2 border-ink-200">
+              <tr><td colSpan="4" className="px-3 py-2 font-semibold">Total</td><td className="px-3 py-2 text-right font-semibold tabular text-red-600">{peso(total)}</td><td></td></tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Expense"
+        footer={<><Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={() => document.getElementById('exp-form').requestSubmit()}>Save</Button></>}>
+        <form id="exp-form" onSubmit={e => { e.preventDefault(); const fd = new FormData(e.target); dispatch({ type:'ADD_EXPENSE', payload:{ date:fd.get('date'), category:fd.get('category'), description:fd.get('description'), amount:Number(fd.get('amount')), method:fd.get('method'), refNo:'EXP-'+genId().toUpperCase().slice(0,6) } }); toast('Expense added'); setAddOpen(false); }} className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Date" name="date" type="date" defaultValue={today()} required />
+            <Select label="Category" name="category" options={[{value:'Maintenance',label:'Maintenance'},{value:'Electricity',label:'Electricity'},{value:'Water',label:'Water'},{value:'Cleaning',label:'Cleaning'},{value:'Supplies',label:'Supplies'},{value:'Internet',label:'Internet'},{value:'Other',label:'Other'}]} required />
+          </div>
+          <Input label="Description" name="description" required placeholder="What was this expense for?" />
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Amount (₱)" name="amount" type="number" required />
+            <Select label="Method" name="method" options={[{value:'Cash',label:'Cash'},{value:'Bank Transfer',label:'Bank Transfer'},{value:'GCash',label:'GCash'}]} />
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// REPORTS
+// ============================================================
+const ReportsPage = () => {
+  const { state } = useContext(AppContext);
+  const data = [
+    { m:'Jun', income:44000, expense:15000, occ:87 },
+    { m:'Jul', income:46500, expense:16200, occ:87 },
+    { m:'Aug', income:47000, expense:14800, occ:93 },
+    { m:'Sep', income:45500, expense:17500, occ:87 },
+    { m:'Oct', income:48000, expense:15600, occ:93 },
+    { m:'Nov', income:state.payments.filter(p=>p.period==='2026-11'&&p.status==='Confirmed').reduce((s,p)=>s+p.paid,0), expense:state.expenses.filter(e=>e.date.startsWith('2026-11')).reduce((s,e)=>s+e.amount,0), occ:73 },
+  ];
+  const totI = data.reduce((s,d)=>s+d.income,0);
+  const totE = data.reduce((s,d)=>s+d.expense,0);
+  const avgOcc = Math.round(data.reduce((s,d)=>s+d.occ,0)/data.length);
+
+  const exportCSV = () => {
+    const rows = [['Month','Income','Expenses','Net','Occupancy'], ...data.map(d => [d.m, d.income, d.expense, d.income-d.expense, d.occ])];
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const blob = new Blob([csv], { type:'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = 'financial_report.csv'; a.click();
+  };
+
+  return (
+    <div>
+      <PageHeader title="Financial Reports" description="Financial performance and occupancy analytics"
+        actions={<><Button variant="secondary" onClick={exportCSV}><Icon name="Download" size={13} /> CSV</Button><Button variant="secondary" onClick={() => window.print()}><Icon name="Printer" size={13} /> Print</Button></>} />
+
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Total Income (6mo)</div><div className="text-sm font-semibold tabular text-emerald-600">{peso(totI)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Total Expenses (6mo)</div><div className="text-sm font-semibold tabular text-red-600">{peso(totE)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Net Profit (6mo)</div><div className="text-sm font-semibold tabular">{peso(totI-totE)}</div></Card>
+        <Card className="p-3"><div className="text-[11px] text-ink-500">Avg Occupancy</div><div className="text-sm font-semibold tabular">{avgOcc}%</div></Card>
+      </div>
+
+      <Card className="p-4 mb-3">
+        <h3 className="text-sm font-semibold mb-3">Income vs Expenses Trend</h3>
+        <ResponsiveContainer width="100%" height={260}>
+          <BarChart data={data} barGap={2}>
+            <CartesianGrid strokeDasharray="3 3" stroke="#e9ecef" />
+            <XAxis dataKey="m" tick={{ fontSize:11 }} stroke="#868e96" />
+            <YAxis tick={{ fontSize:11 }} stroke="#868e96" tickFormatter={v => `₱${(v/1000).toFixed(0)}k`} />
+            <Tooltip formatter={v => peso(v)} />
+            <Legend wrapperStyle={{ fontSize:11 }} />
+            <Bar dataKey="income" fill="#212529" radius={[2,2,0,0]} name="Income" />
+            <Bar dataKey="expense" fill="#adb5bd" radius={[2,2,0,0]} name="Expenses" />
+          </BarChart>
+        </ResponsiveContainer>
+      </Card>
+
+      <Card className="p-4">
+        <h3 className="text-sm font-semibold mb-3">Monthly Summary</h3>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs min-w-[500px]">
+            <thead className="border-b border-ink-200">
+              <tr>
+                <th className="text-left py-2 font-medium text-ink-600">Month</th>
+                <th className="text-right py-2 font-medium text-ink-600">Income</th>
+                <th className="text-right py-2 font-medium text-ink-600">Expenses</th>
+                <th className="text-right py-2 font-medium text-ink-600">Net</th>
+                <th className="text-right py-2 font-medium text-ink-600">Occupancy</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-ink-100">
+              {data.map(d => (
+                <tr key={d.m}>
+                  <td className="py-2 font-medium">{d.m} 2026</td>
+                  <td className="py-2 text-right tabular text-emerald-600">{peso(d.income)}</td>
+                  <td className="py-2 text-right tabular text-red-600">{peso(d.expense)}</td>
+                  <td className="py-2 text-right tabular font-medium">{peso(d.income-d.expense)}</td>
+                  <td className="py-2 text-right tabular">{d.occ}%</td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot className="border-t-2 border-ink-200">
+              <tr>
+                <td className="py-2 font-bold">Total</td>
+                <td className="py-2 text-right font-bold tabular text-emerald-600">{peso(totI)}</td>
+                <td className="py-2 text-right font-bold tabular text-red-600">{peso(totE)}</td>
+                <td className="py-2 text-right font-bold tabular">{peso(totI-totE)}</td>
+                <td className="py-2 text-right font-bold tabular">{avgOcc}%</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================
+// MAINTENANCE
+// ============================================================
+const MaintenancePage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [view, setView] = useState('list');
+  const [addOpen, setAddOpen] = useState(false);
+  const [selected, setSelected] = useState(null);
+
+  const updateStatus = (id, status) => {
+    dispatch({ type:'UPDATE_MAINTENANCE', payload:{ id, status } });
+    toast(`Status updated to ${status}`);
+    setSelected(null);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Maintenance Requests" description={`${state.maintenance.filter(m=>m.status!=='Completed'&&m.status!=='Cancelled').length} active requests`}
+        actions={<Button onClick={() => setAddOpen(true)}><Icon name="Plus" size={13} /> New Request</Button>} />
+
+      <div className="flex gap-1 mb-3 border-b border-ink-200">
+        <button onClick={() => setView('list')} className={`px-3 py-2 text-xs font-medium border-b-2 ${view==='list' ? 'border-ink-900 text-ink-900' : 'border-transparent text-ink-500'}`}>List</button>
+        <button onClick={() => setView('board')} className={`px-3 py-2 text-xs font-medium border-b-2 ${view==='board' ? 'border-ink-900 text-ink-900' : 'border-transparent text-ink-500'}`}>Board</button>
+      </div>
+
+      {view === 'board' ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+          {['Reported','Pending','In Progress','Completed','Cancelled'].map(s => (
+            <div key={s} className="space-y-2">
+              <div className="text-[11px] font-semibold text-ink-600 flex items-center gap-1.5 px-1">
+                <span className={`w-1.5 h-1.5 rounded-full ${s==='Reported'?'bg-ink-400':s==='Pending'?'bg-amber-500':s==='In Progress'?'bg-accent-500':s==='Completed'?'bg-emerald-500':'bg-red-500'}`} />
+                {s}
+              </div>
+              {state.maintenance.filter(m => m.status===s).map(m => {
+                const r = state.rooms.find(x => x.id===m.roomId);
+                return (
+                  <Card key={m.id} className="p-2.5 cursor-pointer hover:border-ink-300" onClick={() => setSelected(m)}>
+                    <div className="text-[10px] text-ink-400">{m.requestNo}</div>
+                    <div className="text-xs font-medium text-ink-900 mt-0.5">{m.problem}</div>
+                    <div className="text-[10px] text-ink-500 mt-1">Room {r?.number} · {fmtDateShort(m.reported)}</div>
+                    <div className="flex items-center justify-between mt-1.5">
+                      <Badge tone={m.priority==='Urgent'?'danger':m.priority==='High'?'warning':m.priority==='Medium'?'muted':'default'}>{m.priority}</Badge>
+                      {m.estimated && <span className="text-[10px] text-ink-500 tabular">{peso(m.estimated)}</span>}
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs min-w-[800px]">
+              <thead className="bg-ink-50 border-b border-ink-200">
+                <tr>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Request</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Room</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Problem</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Priority</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Assigned</th>
+                  <th className="text-left px-3 py-2 font-medium text-ink-600">Status</th>
+                  <th className="text-right px-3 py-2 font-medium text-ink-600">Cost</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-ink-100">
+                {state.maintenance.map(m => {
+                  const r = state.rooms.find(x => x.id===m.roomId);
+                  return (
+                    <tr key={m.id} className="hover:bg-ink-50 cursor-pointer" onClick={() => setSelected(m)}>
+                      <td className="px-3 py-2"><div className="font-medium">{m.requestNo}</div><div className="text-[10px] text-ink-400">{fmtDateShort(m.reported)}</div></td>
+                      <td className="px-3 py-2">{r?.number}</td>
+                      <td className="px-3 py-2 max-w-[200px] truncate">{m.problem}</td>
+                      <td className="px-3 py-2"><Badge tone={m.priority==='Urgent'?'danger':m.priority==='High'?'warning':m.priority==='Medium'?'muted':'default'}>{m.priority}</Badge></td>
+                      <td className="px-3 py-2 text-ink-600">{m.assigned}</td>
+                      <td className="px-3 py-2"><Badge tone={m.status==='Completed'?'success':m.status==='In Progress'?'info':m.status==='Pending'?'warning':m.status==='Cancelled'?'danger':'muted'}>{m.status}</Badge></td>
+                      <td className="px-3 py-2 text-right tabular font-medium">{m.actual ? peso(m.actual) : m.estimated ? peso(m.estimated) : '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      <Modal open={!!selected} onClose={() => setSelected(null)} title="Maintenance Request" size="lg"
+        footer={selected && selected.status!=='Completed' && selected.status!=='Cancelled' ? (
+          <>
+            {selected.status==='Reported' && <Button onClick={() => updateStatus(selected.id, 'Pending')}>Mark Pending</Button>}
+            {selected.status==='Pending' && <Button onClick={() => updateStatus(selected.id, 'In Progress')}>Start Work</Button>}
+            {selected.status==='In Progress' && <Button onClick={() => updateStatus(selected.id, 'Completed')}>Complete</Button>}
+            <Button variant="danger" onClick={() => updateStatus(selected.id, 'Cancelled')}>Cancel</Button>
+          </>
+        ) : null}>
+        {selected && (() => {
+          const r = state.rooms.find(x => x.id===selected.roomId);
+          return (
+            <div className="space-y-3 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div><div className="text-ink-500 text-[11px]">Request #</div><div className="font-medium">{selected.requestNo}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Room</div><div className="font-medium">{r?.number}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Reported</div><div className="font-medium">{fmtDate(selected.reported)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Assigned</div><div className="font-medium">{selected.assigned}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Priority</div><Badge tone={selected.priority==='Urgent'?'danger':selected.priority==='High'?'warning':'muted'}>{selected.priority}</Badge></div>
+                <div><div className="text-ink-500 text-[11px]">Status</div><Badge tone={selected.status==='Completed'?'success':'warning'}>{selected.status}</Badge></div>
+              </div>
+              <div><div className="text-ink-500 text-[11px] mb-1">Problem</div><div className="text-ink-800 bg-ink-50 p-2 rounded border border-ink-100">{selected.problem}</div></div>
+              <div className="grid grid-cols-2 gap-3">
+                <div><div className="text-ink-500 text-[11px]">Estimated Cost</div><div className="font-medium tabular">{peso(selected.estimated)}</div></div>
+                <div><div className="text-ink-500 text-[11px]">Actual Cost</div><div className="font-medium tabular">{selected.actual ? peso(selected.actual) : '—'}</div></div>
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="New Maintenance Request"
+        footer={<><Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={() => document.getElementById('maint-form').requestSubmit()}>Submit</Button></>}>
+        <form id="maint-form" onSubmit={e => { e.preventDefault(); const fd = new FormData(e.target); dispatch({ type:'ADD_MAINTENANCE', payload:{ requestNo:'MR-'+genId().toUpperCase().slice(0,3), roomId:fd.get('roomId'), tenantId:null, problem:fd.get('problem'), reported:today(), priority:fd.get('priority'), assigned:fd.get('assigned'), status:'Reported', estimated:Number(fd.get('estimated'))||0, actual:null, notes:[] } }); toast('Request created'); setAddOpen(false); }} className="space-y-3">
+          <Select label="Room" name="roomId" options={[{value:'',label:'Select room'},...state.rooms.map(r => ({value:r.id, label:`Room ${r.number}`}))]} required />
+          <Textarea label="Problem Description" name="problem" required placeholder="Describe the issue..." />
+          <div className="grid grid-cols-2 gap-3">
+            <Select label="Priority" name="priority" options={[{value:'Low',label:'Low'},{value:'Medium',label:'Medium'},{value:'High',label:'High'},{value:'Urgent',label:'Urgent'}]} />
+            <Input label="Assigned To" name="assigned" placeholder="Name of repairman" />
+          </div>
+          <Input label="Estimated Cost (₱)" name="estimated" type="number" />
+        </form>
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// DOCUMENTS
+// ============================================================
+const DocumentsPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+
+  const cats = ['All','Rental Agreements','Tenant Identification','Payment Receipts','Utility Statements','Maintenance Documents','Other'];
+  const filtered = state.documents.filter(d => {
+    if (filter !== 'all' && d.category !== filter) return false;
+    if (search && !d.name.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
+  const icons = { 'Rental Agreements':'FileText', 'Payment Receipts':'Receipt', 'Tenant Identification':'IdCard', 'Utility Statements':'Zap', 'Maintenance Documents':'Wrench', 'Other':'File' };
+
+  return (
+    <div>
+      <PageHeader title="Documents" description={`${state.documents.length} documents`}
+        actions={<Button onClick={() => setAddOpen(true)}><Icon name="Plus" size={13} /> Add Document</Button>} />
+
+      <div className="flex flex-col sm:flex-row gap-2 mb-3">
+        <SearchInput value={search} onChange={setSearch} placeholder="Search documents..." />
+        <Select options={cats.map(c => ({value:c==='All'?'all':c, label:c}))} value={filter} onChange={e => setFilter(e.target.value)} className="sm:w-52" />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+        {filtered.map(d => {
+          const t = state.tenants.find(x => x.id===d.tenantId);
+          const r = state.rooms.find(x => x.id===d.roomId);
+          return (
+            <Card key={d.id} className="p-3 hover:border-ink-300">
+              <div className="flex items-start gap-2.5">
+                <div className="w-8 h-8 bg-ink-100 rounded flex items-center justify-center flex-shrink-0">
+                  <Icon name={icons[d.category] || 'File'} size={15} className="text-ink-600" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-ink-900 truncate">{d.name}</div>
+                  <div className="text-[10px] text-ink-500 mt-0.5">{d.category}</div>
+                </div>
+              </div>
+              <div className="mt-2 text-[10px] text-ink-500 space-y-0.5">
+                {t && <div>Tenant: {t.name}</div>}
+                {r && <div>Room: {r.number}</div>}
+                <div>{fmtDate(d.date)} · {d.size}</div>
+              </div>
+              <div className="flex gap-2 mt-2 pt-2 border-t border-ink-100">
+                <button className="text-[10px] text-accent-600 font-medium">Preview</button>
+                <button onClick={() => { if(confirm('Delete?')) { dispatch({ type:'DELETE_DOCUMENT', payload:d.id }); toast('Deleted'); } }} className="text-[10px] text-red-500 font-medium ml-auto">Delete</button>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      {filtered.length === 0 && <EmptyState icon="FolderOpen" title="No documents found" message="Add documents to organize your records." />}
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title="Add Document"
+        footer={<><Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={() => document.getElementById('doc-form').requestSubmit()}>Add</Button></>}>
+        <form id="doc-form" onSubmit={e => { e.preventDefault(); const fd = new FormData(e.target); dispatch({ type:'ADD_DOCUMENT', payload:{ name:fd.get('name'), category:fd.get('category'), tenantId:fd.get('tenantId')||null, roomId:fd.get('roomId')||null, date:today(), size:'0 KB' } }); toast('Document added'); setAddOpen(false); }} className="space-y-3">
+          <Input label="Document Name" name="name" required placeholder="e.g., Agreement - Juan dela Cruz" />
+          <Select label="Category" name="category" options={cats.filter(c=>c!=='All').map(c => ({value:c,label:c}))} required />
+          <Select label="Associated Tenant" name="tenantId" options={[{value:'',label:'None'},...state.tenants.map(t => ({value:t.id,label:t.name}))]} />
+          <Select label="Associated Room" name="roomId" options={[{value:'',label:'None'},...state.rooms.map(r => ({value:r.id,label:`Room ${r.number}`}))]} />
+          <div className="bg-accent-50 border border-accent-100 rounded p-2 text-[11px] text-accent-700">
+            <Icon name="Info" size={12} className="inline mr-1" />
+            Mock document record. In production, actual file uploads would be supported.
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// ANNOUNCEMENTS
+// ============================================================
+const AnnouncementsPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [edit, setEdit] = useState(null);
+
+  const toggle = (id, status) => {
+    dispatch({ type:'UPDATE_ANNOUNCEMENT', payload:{ id, status } });
+    toast(`Announcement ${status.toLowerCase()}`);
+  };
+
+  return (
+    <div>
+      <PageHeader title="Announcements" description="Messages published to tenants"
+        actions={<Button onClick={() => { setEdit(null); setAddOpen(true); }}><Icon name="Plus" size={13} /> New Announcement</Button>} />
+
+      <div className="space-y-2">
+        {state.announcements.map(a => (
+          <Card key={a.id} className="p-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 mb-1">
+                  <div className="text-sm font-medium text-ink-900">{a.title}</div>
+                  <Badge tone={a.status==='Published'?'success':'muted'}>{a.status}</Badge>
+                </div>
+                <div className="text-xs text-ink-600">{a.message}</div>
+                <div className="text-[11px] text-ink-500 mt-2">{a.audience} · Posted {fmtDate(a.date)}</div>
+              </div>
+              <div className="flex gap-1 flex-shrink-0">
+                <Button size="sm" variant="ghost" onClick={() => { setEdit(a); setAddOpen(true); }}><Icon name="Edit2" size={12} /></Button>
+                {a.status==='Published' ? (
+                  <Button size="sm" variant="ghost" onClick={() => toggle(a.id, 'Draft')}>Unpublish</Button>
+                ) : (
+                  <Button size="sm" variant="ghost" onClick={() => toggle(a.id, 'Published')}>Publish</Button>
+                )}
+                <button onClick={() => { if(confirm('Delete?')) { dispatch({ type:'DELETE_ANNOUNCEMENT', payload:a.id }); toast('Deleted'); } }} className="p-1.5 text-red-500 hover:bg-red-50 rounded"><Icon name="Trash2" size={12} /></button>
+              </div>
+            </div>
+          </Card>
+        ))}
+      </div>
+
+      <Modal open={addOpen} onClose={() => setAddOpen(false)} title={edit ? 'Edit Announcement' : 'New Announcement'}
+        footer={<><Button variant="secondary" onClick={() => setAddOpen(false)}>Cancel</Button><Button onClick={() => document.getElementById('ann-form').requestSubmit()}>Save</Button></>}>
+        <form id="ann-form" onSubmit={e => { e.preventDefault(); const fd = new FormData(e.target);
+          if (edit) { dispatch({ type:'UPDATE_ANNOUNCEMENT', payload:{ id:edit.id, title:fd.get('title'), message:fd.get('message'), audience:fd.get('audience') } }); toast('Updated'); }
+          else { dispatch({ type:'ADD_ANNOUNCEMENT', payload:{ title:fd.get('title'), message:fd.get('message'), date:today(), audience:fd.get('audience'), status:'Draft' } }); toast('Created'); }
+          setAddOpen(false); setEdit(null);
+        }} className="space-y-3">
+          <Input label="Title" name="title" defaultValue={edit?.title || ''} required />
+          <Textarea label="Message" name="message" defaultValue={edit?.message || ''} required placeholder="Write your announcement..." />
+          <Select label="Audience" name="audience" options={[{value:'All Tenants',label:'All Tenants'},{value:'Specific Floor',label:'Specific Floor'},{value:'Specific Room',label:'Specific Room'}]} defaultValue={edit?.audience || 'All Tenants'} />
+        </form>
+      </Modal>
+    </div>
+  );
+};
+
+// ============================================================
+// NOTIFICATIONS
+// ============================================================
+const NotificationsPage = ({ onNav }) => {
+  const { state, dispatch } = useContext(AppContext);
+
+  return (
+    <div>
+      <PageHeader title="Notifications" description={`${state.notifications.filter(n=>!n.read).length} unread`}
+        actions={<Button variant="secondary" onClick={() => dispatch({ type:'MARK_ALL_NOTIF' })}>Mark all read</Button>} />
+
+      <Card>
+        {state.notifications.map((n, i) => (
+          <button key={n.id} onClick={() => { dispatch({ type:'MARK_NOTIF_READ', payload:n.id }); onNav(n.link); }}
+            className={`w-full px-4 py-3 text-left border-b border-ink-100 last:border-0 hover:bg-ink-50 flex items-start gap-3 ${!n.read ? 'bg-accent-50/20' : ''}`}>
+            <div className={`w-7 h-7 rounded flex items-center justify-center flex-shrink-0 ${n.type==='overdue'?'bg-red-50 text-red-600':n.type==='pending'?'bg-amber-50 text-amber-600':n.type==='application'?'bg-accent-50 text-accent-600':n.type==='contract'?'bg-amber-50 text-amber-600':n.type==='maintenance'?'bg-red-50 text-red-600':'bg-ink-100 text-ink-600'}`}>
+              <Icon name={n.type==='overdue'?'AlertCircle':n.type==='pending'?'Clock':n.type==='application'?'UserPlus':n.type==='contract'?'FileText':n.type==='maintenance'?'Wrench':n.type==='utility'?'Zap':n.type==='reservation'?'Calendar':'Bell'} size={14} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <div className="text-xs font-medium text-ink-900">{n.title}</div>
+                {!n.read && <div className="w-1.5 h-1.5 rounded-full bg-accent-600" />}
+              </div>
+              <div className="text-[11px] text-ink-600 mt-0.5">{n.message}</div>
+              <div className="text-[10px] text-ink-400 mt-1">{fmtDate(n.date)}</div>
+            </div>
+          </button>
+        ))}
+      </Card>
+    </div>
+  );
+};
+
+// ============================================================
+// SETTINGS
+// ============================================================
+const SettingsPage = () => {
+  const { state, dispatch } = useContext(AppContext);
+  const toast = useToast();
+  const [f, setF] = useState(state.settings);
+
+  const save = () => { dispatch({ type:'UPDATE_SETTINGS', payload:f }); toast('Settings saved'); };
+
+  return (
+    <div className="max-w-3xl">
+      <PageHeader title="Settings" description="Configure your property management system"
+        actions={<Button onClick={save}><Icon name="Save" size={13} /> Save Changes</Button>} />
+
+      <div className="space-y-3">
+        <Card className="p-4">
+          <h3 className="text-sm font-semibold mb-3 flex items-center gap-2"><Icon name="Building" size={15} /> Business Information</h3>
+          <div className="space-y-3">
+            <Input label="Business Name" value={f.businessName} onChange={e => setF({...f, businessName:e.target.value})} />
+            <Input label="Address" value={f.businessAddress} onChange={e => setF({...f, businessAddress:e.target.value})} />
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Phone" value={f.contactPhone} onChange={e => setF({...f, contactPhone:e.target.value})} />
+              <Input label="Email" value={f.contactEmail} onChange={e => setF({...f, contactEmail:e.target.value})} />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <h3 className="text-sm font-semibold mb-3 flex items-center gap-2"><Icon name="Home" size={15} /> Rental Settings</h3>
+          <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
+              <Input label="Due Date (day of month)" type="number" value={f.dueDate} onChange={e => setF({...f, dueDate:Number(e.target.value)})} />
+              <Input label="Grace Period (days)" type="number" value={f.gracePeriod} onChange={e => setF({...f, gracePeriod:Number(e.target.value)})} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex items-center gap-2 pt-5">
+                <input type="checkbox" checked={f.lateFeeEnabled} onChange={e => setF({...f, lateFeeEnabled:e.target.checked})} className="w-3.5 h-3.5 rounded border-ink-300" />
+                <label className="text-xs text-ink-700">Enable late fees</label>
+              </div>
+              <Input label="Late Fee (₱)" type="number" value={f.lateFeeAmount} onChange={e => setF({...f, lateFeeAmount:Number(e.target.value)})} disabled={!f.lateFeeEnabled} />
+            </div>
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <h3 className="text-sm font-semibold mb-3 flex items-center gap-2"><Icon name="Zap" size={15} /> Utility Rates</h3>
+          <div className="grid grid-cols-2 gap-3">
+            <Input label="Water Rate (₱/m³)" type="number" step="0.01" value={f.waterRate} onChange={e => setF({...f, waterRate:Number(e.target.value)})} />
+            <Input label="Electricity Rate (₱/kWh)" type="number" step="0.01" value={f.electricityRate} onChange={e => setF({...f, electricityRate:Number(e.target.value)})} />
+          </div>
+        </Card>
+
+        <Card className="p-4">
+          <h3 className="text-sm font-semibold mb-3 flex items-center gap-2"><Icon name="CreditCard" size={15} /> Payment Instructions</h3>
+          <Textarea label="QR / Bank Instructions" value={f.qrInstructions} onChange={e => setF({...f, qrInstructions:e.target.value})} rows={3} />
+        </Card>
+
+        <Card className="p-4">
+          <h3 className="text-sm font-semibold mb-3 flex items-center gap-2"><Icon name="User" size={15} /> Owner Profile</h3>
+          <div className="space-y-3">
+            <Input label="Name" value={f.ownerName} onChange={e => setF({...f, ownerName:e.target.value})} />
+            <Input label="Change Password" type="password" placeholder="••••••••" />
+            <div className="bg-amber-50 border border-amber-200 rounded p-2 text-[11px] text-amber-800">
+              <Icon name="AlertTriangle" size={12} className="inline mr-1" />
+              Frontend-only prototype. Security features are simulated.
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+};
+
+// ============================================================
+// MAIN APP
+// ============================================================
+const App = () => {
+  const [state, dispatch] = useReducer(reducer, initial);
+  const [page, setPage] = useState('dashboard');
+  const [collapsed, setCollapsed] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => { try { localStorage.setItem('abhms_v2', JSON.stringify(state)); } catch(e){} }, [state]);
+
+  const titles = {
+    dashboard:'Dashboard', rooms:'Rooms', applications:'Applications', reservations:'Reservations',
+    tenants:'Tenants', agreements:'Rental Agreements', payments:'Rent & Payments', collection:'Cash Collection Register',
+    utilities:'Utility Billing', expenses:'Expenses', reports:'Financial Reports', maintenance:'Maintenance',
+    documents:'Documents', announcements:'Announcements', notifications:'Notifications', settings:'Settings',
+  };
+
+  const render = () => {
+    switch(page) {
+      case 'dashboard': return <Dashboard onNav={setPage} />;
+      case 'rooms': return <RoomsPage />;
+      case 'applications': return <ApplicationsPage />;
+      case 'reservations': return <ReservationsPage />;
+      case 'tenants': return <TenantsPage />;
+      case 'agreements': return <AgreementsPage />;
+      case 'payments': return <PaymentsPage />;
+      case 'collection': return <CollectionPage />;
+      case 'utilities': return <UtilitiesPage />;
+      case 'expenses': return <ExpensesPage />;
+      case 'reports': return <ReportsPage />;
+      case 'maintenance': return <MaintenancePage />;
+      case 'documents': return <DocumentsPage />;
+      case 'announcements': return <AnnouncementsPage />;
+      case 'notifications': return <NotificationsPage onNav={setPage} />;
+      case 'settings': return <SettingsPage />;
+      default: return <Dashboard onNav={setPage} />;
+    }
+  };
+
+  return (
+    <AppContext.Provider value={{ state, dispatch }}>
+      <ToastProvider>
+        <div className="min-h-screen bg-ink-50">
+          <Sidebar page={page} onNav={setPage} collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
+          <MobileDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} page={page} onNav={setPage} />
+          <div className={`transition-all ${collapsed ? 'lg:ml-14' : 'lg:ml-56'}`}>
+            <TopBar title={titles[page] || 'Dashboard'} onNav={setPage} setDrawerOpen={setDrawerOpen} />
+            <main className="p-3 sm:p-5 pb-20 lg:pb-5">
+              <motion.div key={page} initial={{opacity:0,y:4}} animate={{opacity:1,y:0}} transition={{duration:0.15}}>
+                {render()}
+              </motion.div>
+            </main>
+          </div>
+          <nav className="no-print fixed bottom-0 left-0 right-0 bg-white border-t border-ink-200 lg:hidden z-30 safe-bottom">
+            <div className="flex items-center justify-around h-14">
+              {[
+                { id:'dashboard', icon:'LayoutDashboard', label:'Home' },
+                { id:'rooms', icon:'DoorOpen', label:'Rooms' },
+                { id:'payments', icon:'CreditCard', label:'Pay' },
+                { id:'reports', icon:'BarChart3', label:'Reports' },
+                { id:'settings', icon:'Settings', label:'More' },
+              ].map(it => (
+                <button key={it.id} onClick={() => setPage(it.id)} className={`flex flex-col items-center gap-0.5 px-3 py-1 min-w-[52px] ${page===it.id ? 'text-ink-900' : 'text-ink-400'}`}>
+                  <Icon name={it.icon} size={17} />
+                  <span className="text-[10px] font-medium">{it.label}</span>
+                </button>
+              ))}
+            </div>
+          </nav>
+        </div>
+      </ToastProvider>
+    </AppContext.Provider>
+  );
+};
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
