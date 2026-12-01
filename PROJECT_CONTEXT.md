@@ -5,8 +5,8 @@
 **Name:** Apartment and Boarding House Management System (ABHMS) v2.0  
 **Repository:** https://github.com/JamesVillota25/rentalpro-ABHMS-v2.0  
 **Production/demo URL:** https://jamesvillota25.github.io/rentalpro-ABHMS-v2.0/  
-**Current baseline:** `main` at `e23bd28959e4b28f50e9ce62baad43c40bd7fa14`  
-**Working branch:** `development`
+**Original baseline:** `main` at `e23bd28959e4b28f50e9ce62baad43c40bd7fa14`  
+**Active development branch:** `development`
 
 ## Product goal
 
@@ -41,6 +41,20 @@ Do not create separate repositories or disconnected applications for these exper
 - Reservation expiration and room availability must remain consistent with reservations and active leases.
 - Sensitive owner and financial actions require an audit trail.
 
+## Approved technology architecture
+
+The project owner approved this stack on 2026-12-01. The decision is recorded in `ARCHITECTURE.md` and `docs/decisions/ADR-0001-approved-technology-stack.md`.
+
+- Frontend: React 18 + TypeScript + Vite 8.
+- Routing: React Router 6.
+- Backend: Java 21 + Spring Boot 4.2.
+- API: REST/JSON.
+- Database: PostgreSQL 17.
+- Persistence: Spring Data JPA/Hibernate.
+- Schema migrations: Flyway.
+- Security foundation: Spring Security.
+- Local database service: Docker Compose.
+
 ## Design direction
 
 - Professional, restrained, minimal, and functional.
@@ -60,9 +74,9 @@ Do not create separate repositories or disconnected applications for these exper
 - Keep `main` stable. Develop on a working branch and use reviewed pull requests for integration.
 - Update project documentation when architecture, requirements, or implementation status changes.
 
-## Architecture status
+## Current implementation boundary
 
-No production backend, database, or authentication architecture is currently implemented in the repository. React + TypeScript + Vite and a backend/API with a relational database are candidate directions, not yet approved architecture decisions. Record and justify those decisions before implementation.
+The original owner dashboard remains in root `index.html` as a legacy prototype and migration reference. The new frontend, backend, and database setup are foundations only. Authentication, domain entities, migrations, business workflows, and production deployment are not yet implemented.
 
 ## Source-of-truth hierarchy
 
