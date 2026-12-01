@@ -1,80 +1,58 @@
 # ABHMS v2.0 — Development Log
 
-## 2026-12-01 — Continuous integration
+This log records committed work and verified checks. Proposed or placeholder structures are not described as implemented features.
 
-### Completed
-- Added `.github/workflows/ci.yml` to run frontend dependency installation, TypeScript checking, and production build.
-- Added backend Maven test and package jobs using Java 21.
-- Aligned `@vitejs/plugin-react` with the current Vite 8 release line.
+## 2026-12-01 — Repository foundation and handoff preparation
 
-### Verification
-- Added a real JUnit unit test for the health controller response.
-- GitHub Actions run `46645554267` completed with conclusion `success` against commit `4dd0ae3d6424e3096e9b809d3a9315b818286b3d`.
+### Repository and branch
+- Audited the original repository baseline on `main`.
+- Created and used `development` for the new engineering foundation.
+- Preserved the original root `index.html` prototype as a migration reference.
+- No direct application changes were made to `main`.
+
+### Implemented foundation
+- React 18 + TypeScript + Vite 8 frontend application.
+- React Router 6 routes for public home, owner, applicant, and tenant placeholders.
+- Vite development proxy from `/api` to the Spring Boot API.
+- Java 21 + Spring Boot 4.2 backend application.
+- `GET /api/health` endpoint.
+- Spring Security default-deny policy: health endpoints are public; other routes are denied.
+- PostgreSQL 17 Docker Compose service and Spring datasource/Flyway configuration.
+- JUnit health-controller test.
+- GitHub Actions CI workflow for frontend typecheck/build and backend test/package.
+
+### Verified CI
+- GitHub Actions run: [46645554267](https://github.com/JamesVillota25/rentalpro-ABHMS-v2.0/actions/runs/46645554267).
+- Result: success for tested commit `4dd0ae3d6424e3096e9b809d3a9315b818286b3d`.
 - Frontend dependency installation, TypeScript typecheck, and Vite production build passed.
-- Backend Maven test (including the health controller unit test) and package passed.
-- This CI run does not start PostgreSQL or verify a live HTTP request; database connectivity and browser/API runtime checks remain pending.
+- Backend Maven test (including the health-controller unit test) and package passed.
+- CI did not start PostgreSQL, execute a live HTTP request, or test the browser in a real runtime.
 
+### Domain preparation
+- Drafted `docs/domain/DOMAIN_MODEL_PROPOSAL.md`.
+- The proposal remains unapproved.
+- No business JPA entities, business tables, or Flyway migrations have been created.
+- No authentication, application, reservation, tenancy, financial, utility, or operational workflows have been implemented.
 
-This file records verified project actions and decisions. New entries must distinguish completed work from proposals and pending checks.
+### Handoff structure added
+- Contribution and security guidance.
+- GitHub issue and pull-request templates.
+- Editor and Git text-format configuration.
+- Frontend feature-oriented structure map and feature boundaries.
+- Backend domain package boundaries.
+- API conventions, financial invariants, test strategy, and project roadmap.
+- Local development and pause/resume runbooks.
+- Flyway migration and test-resource guidance.
 
-## 2026-12-01 — Initial full-stack foundation
+### Current verification gaps
+- Local Docker/PostgreSQL startup and backend connection remain unverified.
+- Local browser runtime remains unverified.
+- No frontend dependency lockfile has been committed.
+- Production deployment has not started.
 
-### Completed
-- Project owner approved React 18 + TypeScript + Vite 8, Java 21 + Spring Boot 4.2, PostgreSQL 17, REST, Spring Data JPA, Flyway, and Spring Security.
-- Recorded the approved decision in `ARCHITECTURE.md` and `docs/decisions/ADR-0001-approved-technology-stack.md`.
-- Added frontend package/build configuration and a minimal responsive public landing page.
-- Added initial routes for public, owner, applicant, and tenant experiences.
-- Added the Spring Boot API application entry point and a health endpoint at `GET /api/health`.
-- Added a default-deny Spring Security filter chain: only health endpoints are public; unfinished API routes are denied.
-- Added PostgreSQL/Flyway environment configuration and a Docker Compose PostgreSQL service.
-- Updated the root README with setup instructions and the current implementation boundary.
-- Preserved the legacy root `index.html` prototype without modification.
-
-### Files and directories created
-- `frontend/` — React + TypeScript + Vite application foundation.
-- `backend/` — Spring Boot REST API foundation.
-- `docker-compose.yml` — local PostgreSQL service.
-- `.env.example`, `.gitignore`, `ARCHITECTURE.md`, and ADR-0001.
-
-### Verification status
-- GitHub confirms the files were committed to `development`.
-- No Node.js install, TypeScript check, Vite production build, Maven build, automated test, Docker startup, API request, or browser runtime test was executed in this environment.
-- Build and runtime status therefore remain **PENDING**.
-- A local dependency lockfile has not yet been generated.
-
-### Known implementation boundary
-- The portal routes are placeholders, not authenticated portals.
-- No user, room, applicant, reservation, tenant, agreement, charge, payment, utility, or audit entities have been implemented in the new backend.
-- PostgreSQL connection settings are present, but database startup and Flyway connectivity have not been tested.
-- Security is intentionally default-deny until authentication and authorization are implemented.
-- The legacy prototype remains unchanged on this branch.
-
-## 2026-12-01 — Project inheritance and repository baseline
-
-### Completed
-- Reconnected to and inspected `JamesVillota25/rentalpro-ABHMS-v2.0`.
-- Verified the default branch, branch list, recent commits, pull requests, and recursive source tree.
-- Confirmed that `main` currently contains only `README.md` and `index.html`.
-- Inspected the source implementation and recorded the actual stack and major limitations in `CURRENT_STATE_AUDIT.md`.
-- Created the `development` branch from the audited `main` baseline.
-- Added project context and audit documentation on the `development` branch.
-
-### Not done
-- No application source code has been modified on `main`.
-- No build, test suite, browser runtime check, or deployment was executed during the initial audit.
-
-### Current working baseline
-- Branch: `development`
-- Parent baseline: `main` at `e23bd28959e4b28f50e9ce62baad43c40bd7fa14`
-
-
-## 2026-12-01 — Domain modeling preparation
-
-### Completed
-- Drafted `docs/domain/DOMAIN_MODEL_PROPOSAL.md` from the confirmed business requirements.
-- Documented proposed entities, relationships, lifecycle states, financial invariants, utility allocation, and unresolved owner decisions.
-
-### Not done
-- The domain proposal has not yet been approved.
-- No database tables, JPA entities, or Flyway migrations have been created.
-- No financial workflow has been implemented in the new application.
+## Next work when resumed
+1. Verify the local development environment.
+2. Review and approve the domain model and resolve its open decisions.
+3. Produce the physical ERD and data dictionary.
+4. Implement and test the first Flyway schema.
+5. Build authentication and server-side authorization before private user workflows.
