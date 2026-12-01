@@ -6,14 +6,32 @@ on:
     paths:
       - "frontend/**"
       - "backend/**"
+      - "docs/**"
       - ".github/workflows/ci.yml"
+      - "README.md"
+      - "ARCHITECTURE.md"
+      - "PROJECT_CONTEXT.md"
+      - "DEVELOPMENT_LOG.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "docker-compose.yml"
+      - ".env.example"
   workflow_dispatch:
   pull_request:
     branches: [main]
     paths:
       - "frontend/**"
       - "backend/**"
+      - "docs/**"
       - ".github/workflows/ci.yml"
+      - "README.md"
+      - "ARCHITECTURE.md"
+      - "PROJECT_CONTEXT.md"
+      - "DEVELOPMENT_LOG.md"
+      - "CONTRIBUTING.md"
+      - "SECURITY.md"
+      - "docker-compose.yml"
+      - ".env.example"
 
 permissions:
   contents: read
