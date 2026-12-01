@@ -20,6 +20,7 @@ permissions:
 
 jobs:
   frontend:
+    timeout-minutes: 15
     name: Frontend typecheck and build
     runs-on: ubuntu-latest
     steps:
@@ -38,6 +39,7 @@ jobs:
         run: npm run build
 
   backend:
+    timeout-minutes: 15
     name: Backend test and package
     runs-on: ubuntu-latest
     steps:
