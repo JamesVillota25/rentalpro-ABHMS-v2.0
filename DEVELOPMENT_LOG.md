@@ -8,8 +8,11 @@
 - Aligned `@vitejs/plugin-react` with the current Vite 8 release line.
 
 ### Verification
-- GitHub Actions workflow run was observed starting for the current development branch.
-- Job results are not yet confirmed in this log. Check the workflow run before marking either frontend or backend checks as passed.
+- Added a real JUnit unit test for the health controller response.
+- GitHub Actions run `46645554267` completed with conclusion `success` against commit `4dd0ae3d6424e3096e9b809d3a9315b818286b3d`.
+- Frontend dependency installation, TypeScript typecheck, and Vite production build passed.
+- Backend Maven test (including the health controller unit test) and package passed.
+- This CI run does not start PostgreSQL or verify a live HTTP request; database connectivity and browser/API runtime checks remain pending.
 
 
 This file records verified project actions and decisions. New entries must distinguish completed work from proposals and pending checks.
