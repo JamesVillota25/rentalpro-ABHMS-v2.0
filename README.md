@@ -160,6 +160,9 @@ The original owner dashboard remains in root `index.html` as a visual and workfl
 - [Pause and resume record](./docs/operations/PAUSE_AND_RESUME.md)
 - [Contributing](./CONTRIBUTING.md)
 - [Security policy](./SECURITY.md)
+- [Release readiness checklist](./docs/operations/RELEASE_READINESS.md)
+
+Repository maintenance includes `.nvmrc`, Dependabot updates for npm/Maven/Docker/GitHub Actions, a pull request template, and structured bug/feature issue templates.
 
 ## Security notice
 The backend currently exposes health endpoints only. Other routes are denied by default. Do not disable this protection to make unfinished features work. Authentication and role-based authorization must be implemented before private user-data endpoints are added.
