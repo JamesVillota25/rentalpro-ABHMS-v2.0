@@ -70,7 +70,7 @@ This log records committed work and verified checks. Proposed or placeholder str
 
 ### Verification boundary
 - GitHub accepted the file commits on `development`.
-- These documentation/configuration additions have not been validated by a new CI run in this session.
+- GitHub Actions run [46649806856](https://github.com/JamesVillota25/rentalpro-ABHMS-v2.0/actions/runs/46649806856) completed successfully for commit `46b4c8625c6fbd7cd168e55e6ddba2e6a742f57c`; both frontend typecheck/build and backend test/package jobs passed, including the project-structure and maintenance files.
 - No application feature, database schema, migration, or production deployment was added.
 
 - Consolidated GitHub templates to one pull-request template and one YAML form each for bug reports and feature requests; removed duplicate Markdown templates.
