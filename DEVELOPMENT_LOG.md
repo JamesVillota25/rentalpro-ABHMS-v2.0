@@ -66,3 +66,15 @@ This file records verified project actions and decisions. New entries must disti
 ### Current working baseline
 - Branch: `development`
 - Parent baseline: `main` at `e23bd28959e4b28f50e9ce62baad43c40bd7fa14`
+
+
+## 2026-12-01 — Domain modeling preparation
+
+### Completed
+- Drafted `docs/domain/DOMAIN_MODEL_PROPOSAL.md` from the confirmed business requirements.
+- Documented proposed entities, relationships, lifecycle states, financial invariants, utility allocation, and unresolved owner decisions.
+
+### Not done
+- The domain proposal has not yet been approved.
+- No database tables, JPA entities, or Flyway migrations have been created.
+- No financial workflow has been implemented in the new application.
