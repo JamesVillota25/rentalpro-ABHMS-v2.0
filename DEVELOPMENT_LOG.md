@@ -72,3 +72,5 @@ This log records committed work and verified checks. Proposed or placeholder str
 - GitHub accepted the file commits on `development`.
 - These documentation/configuration additions have not been validated by a new CI run in this session.
 - No application feature, database schema, migration, or production deployment was added.
+
+- Consolidated GitHub templates to one pull-request template and one YAML form each for bug reports and feature requests; removed duplicate Markdown templates.
