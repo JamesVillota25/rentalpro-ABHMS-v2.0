@@ -56,3 +56,18 @@ This log records committed work and verified checks. Proposed or placeholder str
 3. Produce the physical ERD and data dictionary.
 4. Implement and test the first Flyway schema.
 5. Build authentication and server-side authorization before private user workflows.
+
+
+## 2026-12-01 — Repository maintenance and handoff infrastructure
+
+### Completed
+- Added `.nvmrc` to record the recommended Node.js version.
+- Added Dependabot configuration for npm, Maven, Docker, and GitHub Actions dependency proposals.
+- Added pull request, bug report, and feature request templates.
+- Added a release-readiness checklist that explicitly records the current project as not production-ready.
+- Updated the root README documentation index and repository-maintenance notes.
+
+### Verification boundary
+- GitHub accepted the file commits on `development`.
+- These documentation/configuration additions have not been validated by a new CI run in this session.
+- No application feature, database schema, migration, or production deployment was added.
