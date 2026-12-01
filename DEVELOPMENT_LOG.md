@@ -1,5 +1,17 @@
 # ABHMS v2.0 — Development Log
 
+## 2026-12-01 — Continuous integration
+
+### Completed
+- Added `.github/workflows/ci.yml` to run frontend dependency installation, TypeScript checking, and production build.
+- Added backend Maven test and package jobs using Java 21.
+- Aligned `@vitejs/plugin-react` with the current Vite 8 release line.
+
+### Verification
+- GitHub Actions workflow run was observed starting for the current development branch.
+- Job results are not yet confirmed in this log. Check the workflow run before marking either frontend or backend checks as passed.
+
+
 This file records verified project actions and decisions. New entries must distinguish completed work from proposals and pending checks.
 
 ## 2026-12-01 — Initial full-stack foundation
