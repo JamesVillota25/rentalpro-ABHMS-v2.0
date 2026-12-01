@@ -1,44 +1,152 @@
-# ABHMS v2.0 — Owner Administration Dashboard
+# ABHMS v2.0 — Apartment and Boarding House Management System
 
-**Live Demo:** [https://jamesvillota25.github.io/rentalpro-ABHMS-v2.0/](https://jamesvillota25.github.io/rentalpro-ABHMS-v2.0/)
+ABHMS is a single-property management application intended to connect public room discovery, applicant workflows, owner administration, and tenant services to one backend and shared database.
 
-## 1. Project Overview
-This repository contains the frontend UI/UX mockup for the **Owner Administration Dashboard** of the Apartment & Boarding House Management System (ABHMS) v2.0. 
+## Repository status
 
-The interface is engineered as a cloud-hosted, responsive web application tailored for property owners to manage rooms, tenants, rental agreements, financial collections, utility billing, and maintenance operations. This repository serves as the definitive visual and functional prototype prior to backend integration and the development of the Potential Client and Tenant portals.
+- `main` preserves the original owner-dashboard prototype.
+- `development` is the active engineering branch.
+- The new frontend and backend foundations are under construction.
+- Do not use the current development scaffold as a production system.
 
-## 2. Architecture & Technical Stack
-The application utilizes a modern, component-driven frontend architecture designed for seamless future integration with a Spring Boot backend.
+## Approved technology stack
 
-*   **Framework:** React 18+ with TypeScript
-*   **Build Tool:** Vite
-*   **Styling:** Tailwind CSS (Custom design tokens applied)
-*   **Icons:** Lucide React
-*   **State Management:** React Context API + `useReducer` (Simulates backend state mutations and financial workflows locally)
+| Layer | Technology |
+|---|---|
+| Frontend | React 18, TypeScript, Vite 8 |
+| Routing | React Router 6 |
+| Backend | Java 21, Spring Boot 4.2 |
+| API | REST / JSON |
+| Database | PostgreSQL 17 |
+| Persistence | Spring Data JPA |
+| Migrations | Flyway |
+| Security | Spring Security |
+| Local database | Docker Compose |
 
-## 3. Design Directives
-The UI strictly adheres to a professional, restrained administrative aesthetic. 
-*   **Visual Principles:** Simple, minimal, direct, and functional.
-*   **Constraints:** No gradients, no glassmorphism, no excessive shadows, no decorative illustrations, and no oversized rounded cards.
-*   **Typography & Color:** High-contrast dark charcoal text on white/light gray surfaces. Semantic colors are strictly reserved for state indication (Green = Confirmed/Success, Red = Overdue/Critical, Amber = Pending/Warning).
+See [ARCHITECTURE.md](./ARCHITECTURE.md) and [ADR-0001](./docs/decisions/ADR-0001-approved-technology-stack.md).
 
-## 4. Core Modules Implemented
-The mockup encompasses the complete administrative workflow:
+## Application experiences
 
-*   **Overview:** Dashboard with real-time operational and financial metrics.
-*   **Property Management:** Room inventory, application processing, reservations, and tenant lifecycle management.
-*   **Financial Management:** Rent & Payments (with manual cash recording and QR verification workflows), Cash Collection Register, Utility Billing, Expenses, and Financial Reports.
-*   **Operations:** Maintenance request tracking, centralized document management, and tenant announcements.
-*   **System:** Administrative settings, utility rate configuration, and security preferences.
+1. Public website — browse room listings without an account.
+2. Owner administration — manage rooms, applications, reservations, tenants, agreements, finance, and operations.
+3. Applicant portal — manage an applicant's own application and reservation.
+4. Tenant portal — access an active tenant's own account, charges, payments, documents, and requests.
 
-## 5. Local Development Setup
+These are role-specific experiences within one application, not separate systems.
 
-### Prerequisites
-*   Node.js (v18 or higher)
-*   npm or yarn
+## Repository structure
 
-### Installation & Execution
-1. Clone the repository:
-   ```bash
-   git clone https://github.com/jamesvillota25/rentalpro-ABHMS-v2.0.git
-   cd rentalpro-ABHMS-v2.0
+```text
+.
+├── backend/                 # Spring Boot REST API
+├── frontend/                # React + TypeScript + Vite
+├── docs/decisions/          # Architecture decision records
+├── docker-compose.yml       # Local PostgreSQL
+├── PROJECT_CONTEXT.md
+├── CURRENT_STATE_AUDIT.md
+├── ARCHITECTURE.md
+├── DEVELOPMENT_LOG.md
+└── index.html               # Legacy owner dashboard reference
+```
+
+## Prerequisites
+
+- Node.js 22.12+ (recommended for the current Vite toolchain)
+- npm
+- Java 21 JDK
+- Maven 3.9+
+- Docker Desktop with Docker Compose
+
+## Local development
+
+### 1. Start PostgreSQL
+
+From the repository root:
+
+```bash
+docker compose up -d postgres
+```
+
+The default local-only database values are configured in `docker-compose.yml` and documented in `.env.example`. These defaults are for local development only. Do not reuse them in a shared or production environment.
+
+### 2. Start the backend
+
+In a terminal:
+
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+The API runs at `http://localhost:8080`.
+
+Health endpoint:
+
+```text
+GET http://localhost:8080/api/health
+```
+
+Expected response:
+
+```json
+{"status":"UP","service":"abhms-api"}
+```
+
+### 3. Start the frontend
+
+In another terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite (normally `http://localhost:5173`).
+
+The frontend development server proxies `/api` requests to the backend at `http://localhost:8080`.
+
+## Available frontend routes
+
+- `/` — public home and portal links.
+- `/owner` — owner portal foundation placeholder.
+- `/applicant` — applicant portal foundation placeholder.
+- `/tenant` — tenant portal foundation placeholder.
+
+These are route/layout foundations only. Login, registration, authorization, and business workflows are not yet implemented.
+
+## Quality checks
+
+Frontend:
+
+```bash
+cd frontend
+npm run typecheck
+npm run build
+```
+
+Backend:
+
+```bash
+cd backend
+mvn test
+mvn package
+```
+
+Do not mark checks as passed unless they have actually been executed.
+
+## Legacy owner dashboard
+
+The original owner dashboard remains in the root `index.html` and is preserved as a visual and workflow reference during migration. Its localStorage-based behavior is a prototype, not shared production persistence.
+
+## Project documentation
+
+- [Project context](./PROJECT_CONTEXT.md)
+- [Current-state audit](./CURRENT_STATE_AUDIT.md)
+- [Target architecture](./ARCHITECTURE.md)
+- [Development log](./DEVELOPMENT_LOG.md)
+- [Technology decision](./docs/decisions/ADR-0001-approved-technology-stack.md)
+
+## Security notice
+
+The backend scaffold currently exposes only the health endpoint. Other API routes are denied by default. Do not disable this protection to make unfinished features work. Authentication and role-based authorization must be implemented before any user-facing data endpoints are added.
