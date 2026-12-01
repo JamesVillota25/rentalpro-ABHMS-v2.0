@@ -20,7 +20,16 @@ From the repository root:
 docker compose up -d postgres
 docker compose ps
 ```
-Compose includes local-only fallback credentials. To customize them, copy `.env.example` to `.env` and change the values consistently with the backend environment. Never reuse development credentials outside a local environment.
+Compose reads a root `.env` file automatically for PostgreSQL settings. To customize values, copy `.env.example` to `.env` and change the database name/user/password. Important: Spring Boot does not automatically load this root `.env` file. If you change credentials, set matching variables in the backend PowerShell terminal before starting Maven, for example:
+
+```powershell
+$env:DB_URL = "jdbc:postgresql://localhost:5432/abhms"
+$env:DB_USERNAME = "abhms"
+$env:DB_PASSWORD = "your-local-password"
+mvn spring-boot:run
+```
+
+Never reuse development credentials outside a local environment.
 
 ## Start the API
 In a second terminal:
